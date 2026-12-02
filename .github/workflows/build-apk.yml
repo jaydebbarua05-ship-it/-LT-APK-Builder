@@ -1,0 +1,55 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      content_type:
+        description: Choose HTML or ZIP
+        required: true
+        type: choice
+        options:
+          - html
+          - zip
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Prepare ZIP website
+        if: ${{ inputs.content_type == 'zip' }}
+        run: |
+          test -f app/src/main/assets/site.zip
+          mkdir -p app/src/main/assets/www
+          unzip -o app/src/main/assets/site.zip -d app/src/main/assets/www
+          test -f app/src/main/assets/www/index.html
+
+      - name: Check HTML website
+        if: ${{ inputs.content_type == 'html' }}
+        run: test -f app/src/main/assets/www/index.html
+
+      - name: Build APK
+        run: gradle assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: LT-APK-Builder
+          path: app/build/outputs/apk/debug/app-debug.apk
