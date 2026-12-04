@@ -33,19 +33,11 @@ steps:
     with:
       gradle-version: "8.9"
 
-  - name: Prepare ZIP website
-    if: ${{ inputs.content_type == 'zip' }}
-    run: |
-      test -f app/src/main/assets/site.zip
-      unzip -o app/src/main/assets/site.zip -d app/src/main/assets/
-      test -f app/src/main/assets/index.html
-
   - name: Check HTML website
     run: |
-      echo "Checking source HTML..."
       test -f app/src/main/assets/index.html
       grep -q "HTML Website to Android APK Builder" app/src/main/assets/index.html
-      echo "Correct LT APK Builder HTML found."
+      echo "Correct HTML found."
 
   - name: Build APK
     run: gradle assembleDebug
@@ -54,7 +46,6 @@ steps:
     run: |
       APK="app/build/outputs/apk/debug/app-debug.apk"
       test -f "$APK"
-      unzip -l "$APK" | grep "assets/index.html"
       unzip -p "$APK" assets/index.html > /tmp/packed-index.html
       grep -q "HTML Website to Android APK Builder" /tmp/packed-index.html
       echo "SUCCESS: Correct HTML is inside APK."
