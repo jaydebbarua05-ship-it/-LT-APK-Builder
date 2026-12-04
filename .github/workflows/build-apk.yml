@@ -1,16 +1,15 @@
 name: LT APK Builder
 
-on:
-workflow_dispatch:
-inputs:
-content_type:
-description: Choose HTML or ZIP
-required: true
-type: choice
-options:
-- html
-- zip
-
+'on':
+  workflow_dispatch:
+    inputs:
+      content_type:
+        description: Choose HTML or ZIP
+        required: true
+        type: choice
+        options:
+          - html
+          - zip
 jobs:
 build:
 runs-on: ubuntu-latest
