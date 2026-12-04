@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LT APK APP</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Arial,sans-serif;background:linear-gradient(135deg,#101b3d,#243b70);color:#fff;min-height:100vh;padding:20px}
+.container{width:100%;max-width:520px;margin:0 auto;text-align:center;padding:24px 0}
+.logo{font-size:34px;font-weight:800;color:#00e5ff;margin:12px 0}
+.subtitle{color:#dbeafe;margin-bottom:28px}
+.card,.panel{background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.2);border-radius:18px;padding:22px 16px;margin:16px 0}
+.icon{font-size:40px;margin-bottom:10px}
+h2{font-size:22px;color:#00e5ff;margin-bottom:8px}
+p{color:#e2e8f0;line-height:1.5;font-size:14px}
+button,.file-label{display:inline-block;border:0;border-radius:12px;padding:14px 16px;margin-top:14px;font-size:16px;font-weight:bold;background:linear-gradient(90deg,#00c6ff,#0072ff);color:white;width:100%;cursor:pointer}
+.secondary{background:#334b79}
+input[type=file]{display:none}
+textarea{width:100%;min-height:180px;margin-top:12px;padding:12px;border-radius:10px;border:1px solid #9bb5df;background:#0b1530;color:#fff;font:13px monospace}
+iframe{width:100%;height:280px;background:white;border:0;border-radius:10px;margin-top:12px}
+.hidden{display:none}
+.note{font-size:12px;color:#cbd5e1;margin-top:12px}
+.footer{margin:28px 0 10px;color:#cbd5e1;font-size:12px}
+.back{margin-bottom:14px}
+</style>
+</head>
+<body>
+<div class="container">
+  <div id="home">
+    <div class="logo">LT APK APP</div>
+    <div class="subtitle">Welcome to LT APK Builder</div>
+
+    <div class="card" onclick="showPage('viewer')">
+      <div class="icon">📄</div>
+      <h2>HTML VIEWER</h2>
+      <p>Open, edit and preview HTML files</p>
+      <button>OPEN HTML VIEWER</button>
+    </div>
+
+    <div class="card" onclick="showPage('builder')">
+      <div class="icon">📱</div>
+      <h2>HTML TO APK</h2>
+      <p>Prepare your HTML or ZIP website for APK building</p>
+      <button>OPEN APK BUILDER</button>
+    </div>
+    <div class="footer">LT APK APP | Version 1.0</div>
+  </div>
+
+  <section id="viewer" class="hidden">
+    <button class="secondary back" onclick="showPage('home')">← HOME</button>
+    <h2>HTML VIEWER</h2>
+    <p>Choose an HTML file, or write HTML below and preview it.</p>
+    <label class="file-label" for="htmlFile">OPEN HTML FILE</label>
+    <input id="htmlFile" type="file" accept=".html,.htm,text/html">
+    <textarea id="editor" spellcheck="false"><!DOCTYPE html>
+<html>
+<head><title>My Page</title></head>
+<body>
+<h1 style="color:blue">Hello LT APK!</h1>
+<p>My HTML page is working.</p>
+</body>
+</html></textarea>
+    <button onclick="previewHTML()">RUN PREVIEW</button>
+    <iframe id="preview" title="HTML Preview" sandbox="allow-scripts allow-forms"></iframe>
+    <p class="note">Preview runs inside this app. Files are not uploaded to a server.</p>
+  </section>
+
+  <section id="builder" class="hidden">
+    <button class="secondary back" onclick="showPage('home')">← HOME</button>
+    <h2>HTML TO APK BUILDER</h2>
+    <p>Select the website format you want to prepare.</p>
+    <label class="file-label" for="siteHtml">SELECT index.html</label>
+    <input id="siteHtml" type="file" accept=".html,.htm,text/html">
+    <label class="file-label" for="siteZip">SELECT WEBSITE ZIP</label>
+    <input id="siteZip" type="file" accept=".zip,application/zip">
+    <p id="selectedFile" class="note">No file selected.</p>
+    <button onclick="builderHelp()">HOW TO BUILD APK</button>
+    <div id="buildInfo" class="panel hidden">
+      <p><b>Next steps:</b></p>
+      <p>1. Put your index.html in app/src/main/assets/ or your website ZIP at app/src/main/assets/site.zip.</p>
+      <p>2. Upload the updated files to your GitHub repository.</p>
+      <p>3. Open Actions → LT APK Builder → Run workflow, then choose HTML or ZIP.</p>
+      <p>4. When the workflow succeeds, download LT-APK-Builder from the Artifacts section.</p>
+      <p class="note">This Android app prepares and previews website content. The APK compilation is performed by the GitHub Actions workflow, not locally on the phone.</p>
+    </div>
+  </section>
+</div>
+
+<script>
+function showPage(page){
+  ['home','viewer','builder'].forEach(id=>document.getElementById(id).classList.add('hidden'));
+  document.getElementById(page).classList.remove('hidden');
+}
+document.getElementById('htmlFile').addEventListener('change',function(){
+  const file=this.files[0]; if(!file)return;
+  const reader=new FileReader();
+  reader.onload=()=>{document.getElementById('editor').value=reader.result;previewHTML();};
+  reader.readAsText(file);
+});
+function previewHTML(){
+  document.getElementById('preview').srcdoc=document.getElementById('editor').value;
+}
+['siteHtml','siteZip'].forEach(id=>{
+  document.getElementById(id).addEventListener('change',function(){
+    const file=this.files[0];
+    if(file) document.getElementById('selectedFile').textContent='Selected: '+file.name;
+  });
+});
+function builderHelp(){
+  document.getElementById('buildInfo').classList.remove('hidden');
+}
+previewHTML();
+</script>
+</body>
+</html>
