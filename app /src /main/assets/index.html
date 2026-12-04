@@ -1,61 +1,125 @@
-<!DOCTYPE html><html>
+<!DOCTYPE html><html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>LT APK Builder</title><style>
+<title>LT APK APP</title><style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
 body {
-    font-family: Arial;
-    background: #f1f4f9;
-    text-align: center;
-    padding: 20px;
-}
-.container {
-    background: white;
-    padding: 20px;
-    border-radius: 15px;
-}
-h2 {
-    color: #1565c0;
-}
-button {
-    background: #1565c0;
+    font-family: Arial, sans-serif;
+    background: linear-gradient(135deg, #101b3d, #243b70);
     color: white;
-    border: none;
-    padding: 13px;
-    border-radius: 8px;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 20px;
+}
+
+.container {
     width: 100%;
-    margin-top: 10px;
+    max-width: 420px;
+    text-align: center;
 }
-textarea {
-    width: 95%;
-    height: 180px;
+
+.logo {
+    font-size: 36px;
+    font-weight: bold;
+    color: #00e5ff;
+    margin-bottom: 12px;
+}
+
+.subtitle {
+    font-size: 17px;
+    margin-bottom: 35px;
+    color: #dbeafe;
+}
+
+.card {
+    background: rgba(255,255,255,0.10);
+    border: 1px solid rgba(255,255,255,0.2);
+    border-radius: 18px;
+    padding: 25px 15px;
+    margin-bottom: 20px;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.card:active {
+    transform: scale(0.96);
+}
+
+.icon {
+    font-size: 42px;
+    margin-bottom: 12px;
+}
+
+.card h2 {
+    font-size: 23px;
+    margin-bottom: 8px;
+    color: #00e5ff;
+}
+
+.card p {
+    font-size: 14px;
+    color: #e2e8f0;
+}
+
+button {
+    width: 100%;
+    border: none;
+    border-radius: 12px;
+    padding: 15px;
     margin-top: 15px;
+    font-size: 17px;
+    font-weight: bold;
+    background: linear-gradient(90deg, #00c6ff, #0072ff);
+    color: white;
+    cursor: pointer;
 }
-</style></head><body><div class="container">
-<h2>LT APK Builder</h2>
-<p>Build Your Android App</p><textarea id="htmlCode" placeholder="Paste your HTML code here"></textarea><button onclick="preview()">Preview HTML</button>
 
-<button onclick="downloadHTML()">Download HTML</button>
+.footer {
+    margin-top: 35px;
+    color: #cbd5e1;
+    font-size: 13px;
+}
+</style></head><body><div class="container"><div class="logo">LT APK APP</div>
 
-<div id="preview"></div>
+<div class="subtitle">
+    Welcome to LT APK Builder
+</div>
+
+<div class="card" onclick="openViewer()">
+    <div class="icon">📄</div>
+    <h2>HTML VIEWER</h2>
+    <p>Open, Edit & Run HTML Files</p>
+    <button>OPEN HTML VIEWER</button>
+</div>
+
+<div class="card" onclick="openBuilder()">
+    <div class="icon">📱</div>
+    <h2>HTML TO APK</h2>
+    <p>Build Your Own Android App</p>
+    <button>OPEN APK BUILDER</button>
+</div>
+
+<div class="footer">
+    LT APK APP | Version 1.0
+    <br><br>
+    Made with LT APK Builder
+</div>
+
 </div><script>
-function preview() {
-    let code = document.getElementById("htmlCode").value;
-    document.getElementById("preview").innerHTML =
-    "<iframe style='width:100%;height:300px;border:1px solid #ccc'></iframe>";
-
-    let frame = document.querySelector("#preview iframe");
-    frame.srcdoc = code;
+function openViewer() {
+    alert("HTML Viewer module is coming next!");
 }
 
-function downloadHTML() {
-    let code = document.getElementById("htmlCode").value;
-    let blob = new Blob([code], {type:"text/html"});
-    let link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = "myapp.html";
-    link.click();
-    URL.revokeObjectURL(link.href);
+function openBuilder() {
+    alert("HTML to APK Builder module is coming next!");
 }
 </script></body>
 </html>
