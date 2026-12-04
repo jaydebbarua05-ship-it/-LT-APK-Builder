@@ -6,15 +6,12 @@
 *{box-sizing:border-box}
 body{
 margin:0;
+padding:15px;
 font-family:Arial,sans-serif;
 background:#101827;
 color:white;
-padding:15px;
 }
-.container{
-max-width:650px;
-margin:auto;
-}
+.container{max-width:650px;margin:auto}
 h1{text-align:center;color:#38bdf8}
 .card{
 background:#1e293b;
@@ -22,36 +19,29 @@ padding:16px;
 border-radius:12px;
 margin-bottom:15px;
 }
-label{
-display:block;
-margin:12px 0 6px;
-font-weight:bold;
-}
+label{display:block;margin:12px 0 6px}
 input,textarea,button{
 width:100%;
 padding:12px;
-border-radius:8px;
-border:1px solid #475569;
 margin-bottom:10px;
+border-radius:8px;
 font-size:15px;
 }
 input,textarea{
 background:#0f172a;
 color:white;
+border:1px solid #475569;
 }
 textarea{
-height:220px;
-resize:vertical;
+height:230px;
 font-family:monospace;
 }
 button{
+border:0;
 background:#0284c7;
 color:white;
-border:none;
 font-weight:bold;
-cursor:pointer;
 }
-button:active{background:#0369a1}
 .green{background:#16a34a}
 .preview{
 width:100%;
@@ -60,25 +50,18 @@ background:white;
 border:0;
 border-radius:8px;
 }
+.small{text-align:center;color:#cbd5e1;font-size:13px}
 #iconPreview{
-width:70px;
-height:70px;
-object-fit:contain;
-display:none;
-margin:10px auto;
-}
-.small{
-color:#cbd5e1;
-font-size:13px;
-text-align:center;
+width:70px;height:70px;
+object-fit:contain;display:none;
 }
 </style></head><body>
 <div class="container"><h1>LT APK Builder</h1>
-<p class="small">HTML Website to Android App Project</p><div class="card">
-<h3>1. App Settings</h3><label>App Name</label>
+<p class="small">HTML Website to Android APK Builder</p><div class="card">
+<h3>1. App Settings</h3><label>Application Name</label>
 <input id="appName" value="My LT App">
 
-<label>App Icon</label>
+<label>Application Icon</label>
 <input type="file" id="iconFile" accept="image/*">
 <img id="iconPreview">
 
@@ -97,64 +80,52 @@ background:#e0f2fe;
 padding:30px;
 }
 h1{color:#0369a1}
-button{
-padding:12px 25px;
-background:#0284c7;
-color:white;
-border:0;
-border-radius:8px;
-}
 </style></head>
 <body>
 <h1>Welcome to My App</h1>
-<p>My first Android HTML App!</p>
-<button onclick="alert('Hello!')">Click Me</button>
+<p>Created with LT APK Builder</p>
 </body>
 </html></textarea><label>Upload HTML File</label>
 <input type="file" id="htmlFile" accept=".html,.htm">
 
-<label>Upload ZIP File</label>
+<label>Upload ZIP Website</label>
 <input type="file" id="zipFile" accept=".zip">
 
-<button class="green" onclick="previewHTML()">Preview HTML</button>
+<button class="green" onclick="previewHTML()">Preview Website</button>
 <button onclick="downloadHTML()">Download HTML</button>
 
 </div><div class="card">
-<h3>3. App Preview</h3>
+<h3>3. Website Preview</h3>
 <iframe class="preview" id="preview"></iframe>
 </div><div class="card">
-<h3>4. APK Build</h3>
-<p>
-Your HTML project is ready for packaging.
-</p>
-<button onclick="prepareProject()">Prepare HTML Project</button>
-<p class="small" id="status">
-Waiting for project...
-</p>
+<h3>4. Build Project</h3>
+<p>Prepare your website files for Android packaging.</p>
+<button class="green" onclick="prepareProject()">Download HTML Project</button>
+<p class="small" id="status">Ready</p>
 </div></div><script>
 const htmlCode=document.getElementById("htmlCode");
 
 function previewHTML(){
-const frame=document.getElementById("preview");
-frame.srcdoc=htmlCode.value;
+document.getElementById("preview").srcdoc=htmlCode.value;
 }
 
 function downloadHTML(){
-const blob=new Blob([htmlCode.value],{
-type:"text/html"
-});
+downloadFile(htmlCode.value,"index.html","text/html");
+}
+
+function downloadFile(content,name,type){
+const blob=new Blob([content],{type:type});
 const url=URL.createObjectURL(blob);
 const a=document.createElement("a");
 a.href=url;
-a.download="index.html";
+a.download=name;
 a.click();
-URL.revokeObjectURL(url);
+setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
 document.getElementById("htmlFile").addEventListener("change",function(e){
 const file=e.target.files[0];
 if(!file)return;
-
 const reader=new FileReader();
 reader.onload=function(){
 htmlCode.value=reader.result;
@@ -172,27 +143,13 @@ img.style.display="block";
 });
 
 function prepareProject(){
-const name=document.getElementById("appName").value.trim();
-
-if(!name){
-alert("Enter App Name");
+if(!document.getElementById("appName").value.trim()){
+alert("Enter application name");
 return;
 }
-
-const blob=new Blob([htmlCode.value],{
-type:"text/html"
-});
-
-const url=URL.createObjectURL(blob);
-const a=document.createElement("a");
-a.href=url;
-a.download="index.html";
-a.click();
-
-URL.revokeObjectURL(url);
-
+downloadHTML();
 document.getElementById("status").innerText=
-"HTML project downloaded. Upload it to your Android build workflow.";
+"HTML downloaded. Android APK build requires GitHub Actions.";
 }
 
 previewHTML();
