@@ -1,10 +1,9 @@
 name: LT APK Builder
 
-'on':
+on:
 push:
 branches:
 - main
-
 workflow_dispatch:
 inputs:
 content_type:
