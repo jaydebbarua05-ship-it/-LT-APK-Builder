@@ -1,44 +1,71 @@
 name: LT APK Builder
 
 'on':
-  push:
-    branches:
-      - main
-  workflow_dispatch:
+push:
+branches:
+- main
+
+workflow_dispatch:
+inputs:
+content_type:
+description: Choose website type
+required: true
+type: choice
+default: html
+options:
+- html
+- zip
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
+build:
+runs-on: ubuntu-latest
 
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+steps:
+  - name: Checkout
+    uses: actions/checkout@v4
 
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
+  - name: Setup Java
+    uses: actions/setup-java@v4
+    with:
+      distribution: temurin
+      java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+  - name: Setup Android SDK
+    uses: android-actions/setup-android@v3
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
+  - name: Setup Gradle
+    uses: gradle/actions/setup-gradle@v4
+    with:
+      gradle-version: '8.9'
 
-      - name: Check Website
-        run: |
-          test -f app/src/main/assets/index.html
-          echo "Website found successfully"
+  - name: Prepare ZIP Website
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.content_type == 'zip' }}
+    run: |
+      test -f app/src/main/assets/site.zip
+      unzip -o app/src/main/assets/site.zip -d app/src/main/assets/
+      test -f app/src/main/assets/index.html
+      echo "ZIP website extracted successfully."
 
-      - name: Build APK
-        run: gradle :app:assembleDebug
+  - name: Check HTML Website
+    if: ${{ github.event_name == 'push' || inputs.content_type == 'html' }}
+    run: |
+      test -f app/src/main/assets/index.html
+      echo "HTML website found successfully."
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: LT-APK-Builder
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+  - name: Build APK
+    run: gradle :app:assembleDebug
+
+  - name: Verify APK
+    run: |
+      APK="app/build/outputs/apk/debug/app-debug.apk"
+      test -f "$APK"
+      unzip -p "$APK" assets/index.html > /tmp/index.html
+      test -s /tmp/index.html
+      echo "APK verified successfully."
+
+  - name: Upload APK
+    uses: actions/upload-artifact@v4
+    with:
+      name: LT-APK-Builder
+      path: app/build/outputs/apk/debug/app-debug.apk
+      if-no-files-found: error
