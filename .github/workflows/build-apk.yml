@@ -1,61 +1,62 @@
 name: LT APK Builder
 
 on:
-push:
-branches:
-- main
+  push:
+    branches:
+      - main
 
-workflow_dispatch:
-inputs:
-content_type:
-description: Choose website type
-required: true
-type: choice
-default: html
-options:
-- html
-- zip
+  workflow_dispatch:
+    inputs:
+      content_type:
+        description: Choose website type
+        required: true
+        type: choice
+        default: html
+        options:
+          - html
+          - zip
 
 jobs:
-build:
-runs-on: ubuntu-latest
+  build:
+    runs-on: ubuntu-latest
 
-steps:
-  - name: Checkout
-    uses: actions/checkout@v4
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
 
-  - name: Setup Java
-    uses: actions/setup-java@v4
-    with:
-      distribution: temurin
-      java-version: '17'
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
 
-  - name: Setup Android SDK
-    uses: android-actions/setup-android@v3
+      
+- name: Setup Android SDK
+        uses: android-actions/setup-android@v3
 
-  - name: Setup Gradle
-    uses: gradle/actions/setup-gradle@v4
-    with:
-      gradle-version: '8.9'
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
-  - name: Prepare ZIP Website
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.content_type == 'zip' }}
-    run: |
-      test -f app/src/main/assets/site.zip
-      unzip -o app/src/main/assets/site.zip -d app/src/main/assets/
-      test -f app/src/main/assets/index.html
-      echo "ZIP website extracted successfully."
+      - name: Prepare ZIP Website
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.content_type == 'zip' }}
+        run: |
+          test -f app/src/main/assets/site.zip
+          unzip -o app/src/main/assets/site.zip -d app/src/main/assets/
+          test -f app/src/main/assets/index.html
+          echo "ZIP website extracted successfully."
 
-  - name: Check HTML Website
-    if: ${{ github.event_name == 'push' || inputs.content_type == 'html' }}
-    run: |
-      test -f app/src/main/assets/index.html
-      echo "HTML website found successfully."
+      - name: Check HTML Website
+        if: ${{ github.event_name == 'push' || inputs.content_type == 'html' }}
+        run: |
+          test -f app/src/main/assets/index.html
+          echo "HTML website found successfully."
 
-  - name: Build APK
-    run: gradle :app:assembleDebug
+      - name: Build APK
+        run: gradle :app:assembleDebug
 
-        - name: Verify APK
+      - name: Verify APK
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -f "$APK"
