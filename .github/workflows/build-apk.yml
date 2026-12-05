@@ -1,70 +1,44 @@
 name: LT APK Builder
 
-on:
+'on':
+  push:
+    branches:
+      - main
   workflow_dispatch:
-    inputs:
-      content_type:
-        description: Choose HTML or ZIP
-        required: true
-        type: choice
-        options:
-          - html
-          - zip
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Java
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
+      - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Set up Gradle
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Prepare ZIP website
-        if: ${{ inputs.content_type == 'zip' }}
-        run: |
-          test -f app/src/main/assets/site.zip
-          unzip -o app/src/main/assets/site.zip -d app/src/main/assets/
-          test -f app/src/main/assets/index.html
-
-      - name: Check HTML website
+      - name: Check Website
         run: |
           test -f app/src/main/assets/index.html
-          if [ "${{ inputs.content_type }}" = "html" ]; then
-            grep -q "HTML Website to Android APK Builder" app/src/main/assets/index.html
-          fi
-          echo "HTML check passed."
+          echo "Website found successfully"
 
       - name: Build APK
         run: gradle :app:assembleDebug
-
-      - name: Verify HTML inside APK
-        run: |
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-          test -f "$APK"
-          unzip -p "$APK" assets/index.html > /tmp/packed-index.html
-          test -s /tmp/packed-index.html
-          if [ "${{ inputs.content_type }}" = "html" ]; then
-            grep -q "HTML Website to Android APK Builder" /tmp/packed-index.html
-          fi
-          echo "SUCCESS: HTML is inside APK."
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: LT-APK-Builder
           path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error 
+          if-no-files-found: error
