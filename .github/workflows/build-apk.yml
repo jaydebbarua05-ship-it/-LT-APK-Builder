@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout
+      - name: Checkout Repository
         uses: actions/checkout@v4
 
       - name: Setup Java
@@ -29,38 +29,69 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
- 
-      
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
-      - name: Prepare ZIP Website
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.content_type == 'zip' }}
-        run: |
-          test -f app/src/main/assets/site.zip
-          unzip -o app/src/main/assets/site.zip -d app/src/main/assets/
-          test -f app/src/main/assets/index.html
-          echo "ZIP website extracted successfully."
-
-      - name: Check HTML Website
+      - name: Prepare HTML Website
         if: ${{ github.event_name == 'push' || inputs.content_type == 'html' }}
         run: |
           test -f app/src/main/assets/index.html
           echo "HTML website found successfully."
 
+      - name: Prepare ZIP Website
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.content_type == 'zip' }}
+        run: |
+          ZIP_FILE="app/src/main/assets/site.zip"
+          ASSET_DIR="app/src/main/assets"
 
-      - name: Build APK
-        run: gradle --no-daemon --stacktrace :app:assembleDebug
-      
+          test -f "$ZIP_FILE"
+
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+
+          zip_path = Path("app/src/main/assets/site.zip")
+          output_dir = Path("app/src/main/assets").resolve()
+
+          with zipfile.ZipFile(zip_path) as archive:
+              for item in archive.infolist():
+                  target = (output_dir / item.filename).resolve()
+
+                  if not target.is_relative_to(output_dir):
+                      raise SystemExit("Unsafe ZIP path detected.")
+
+              archive.extractall(output_dir)
+
+          index_file = output_dir / "index.html"
+
+          if not index_file.is_file():
+              raise SystemExit("ZIP must contain index.html at its root.")
+
+          print("ZIP website extracted successfully.")
+          PY
+
+      - name: Verify Website
+        run: |
+          test -s app/src/main/assets/index.html
+          echo "Website files verified."
+
+      - name: Build Android APK
+        run: |
+          gradle --no-daemon --stacktrace :app:assembleDebug
 
       - name: Verify APK
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
-          test -f "$APK"
+
+          test -s "$APK"
+
           unzip -p "$APK" assets/index.html > /tmp/index.html
+
           test -s /tmp/index.html
+
           echo "APK verified successfully."
 
       - name: Upload APK
@@ -69,3 +100,4 @@ jobs:
           name: LT-APK-Builder
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 7
