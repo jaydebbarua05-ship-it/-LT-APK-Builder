@@ -50,8 +50,10 @@ jobs:
           test -f app/src/main/assets/index.html
           echo "HTML website found successfully."
 
+
       - name: Build APK
-        run: gradle :app:assembleDebug
+        run: gradle --no-daemon --stacktrace :app:assembleDebug
+      
 
       - name: Verify APK
         run: |
