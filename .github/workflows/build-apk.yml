@@ -1,3 +1,4 @@
+
 name: LT APK Builder
 
 on:
@@ -10,6 +11,24 @@ on:
         options:
           - html
           - zip
+
+      app_name:
+        description: Android App Name
+        required: false
+        type: string
+        default: LT APK App
+
+      package_name:
+        description: Android Package Name
+        required: false
+        type: string
+        default: com.lt.apkbuilder.app
+
+      version_name:
+        description: App Version
+        required: false
+        type: string
+        default: "1.0"
 
 permissions:
   contents: read
@@ -31,16 +50,16 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
-      - name: Generate Gradle Wrapper
-        run: gradle wrapper --gradle-version 8.9
+          gradle-version: "8.9"
 
       - name: Prepare website files
         shell: bash
+        env:
+          CONTENT_TYPE: ${{ inputs.content_type }}
         run: |
           mkdir -p app/src/main/assets
 
-          if [ "${{ github.event.inputs.content_type }}" = "zip" ]; then
+          if [ "$CONTENT_TYPE" = "zip" ]; then
             if [ ! -f app/src/main/assets/site.zip ]; then
               echo "ZIP file not found."
               exit 1
@@ -55,7 +74,7 @@ jobs:
               FOUND_INDEX=$(find /tmp/website -name index.html -print -quit)
 
               if [ -z "$FOUND_INDEX" ]; then
-                echo "ZIP must contain an index.html file."
+                echo "ZIP must contain index.html."
                 exit 1
               fi
 
@@ -71,10 +90,61 @@ jobs:
             exit 1
           fi
 
-      - name: Build APK
+      - name: Apply App Name
+        env:
+          APP_NAME: ${{ inputs.app_name }}
         run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          python3 - <<'PY'
+          import os
+          import re
+          from xml.sax.saxutils import quoteattr
+
+          path = "app/src/main/AndroidManifest.xml"
+
+          with open(path, "r", encoding="utf-8") as f:
+              content = f.read()
+
+          name = os.environ.get("APP_NAME", "LT APK App").strip()
+          if not name:
+              name = "LT APK App"
+
+          updated, count = re.subn(
+              r'android:label="[^"]*"',
+              "android:label=" + quoteattr(name),
+              content,
+              count=1
+          )
+
+          if count == 0:
+              raise SystemExit("Could not find android:label in Manifest.")
+
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(updated)
+          PY
+
+      - name: Validate App Settings
+        env:
+          APP_PACKAGE: ${{ inputs.package_name }}
+          APP_VERSION: ${{ inputs.version_name }}
+        run: |
+          if ! [[ "$APP_PACKAGE" =~ ^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$ ]]; then
+            echo "Invalid package name."
+            exit 1
+          fi
+
+          if [ -z "$APP_VERSION" ]; then
+            echo "Version name is missing."
+            exit 1
+          fi
+
+      - name: Build APK
+        env:
+          APP_PACKAGE: ${{ inputs.package_name }}
+          APP_VERSION: ${{ inputs.version_name }}
+        run: |
+          gradle assembleDebug --no-daemon \
+            -PAPP_PACKAGE="$APP_PACKAGE" \
+            -PAPP_VERSION="$APP_VERSION"
 
       - name: Verify APK
         run: |
