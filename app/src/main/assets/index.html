@@ -2,337 +2,220 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>LT APK Builder</title><style>
-* {
-    box-sizing: border-box;
+<title>LT APK Builder PRO</title><style>
+*{box-sizing:border-box}
+body{
+ margin:0;padding:16px;
+ background:#101827;color:white;
+ font-family:Arial,sans-serif
 }
-
-body {
-    margin: 0;
-    padding: 15px;
-    font-family: Arial, sans-serif;
-    background: #101827;
-    color: white;
+.container{max-width:600px;margin:auto}
+header{text-align:center;padding:20px}
+h1{color:#38bdf8}
+.card{
+ background:#1e293b;padding:18px;
+ border-radius:14px;margin-bottom:16px;
+ border:1px solid #334155
 }
-
-.container {
-    max-width: 600px;
-    margin: auto;
+h2{color:#38bdf8;font-size:19px}
+label{display:block;margin-top:14px;color:#cbd5e1}
+input,select{
+ width:100%;padding:13px;margin-top:7px;
+ border-radius:8px;border:1px solid #475569;
+ background:#0f172a;color:white
 }
-
-.header {
-    text-align: center;
-    padding: 20px 10px;
+button{
+ width:100%;padding:15px;margin-top:12px;
+ border:0;border-radius:9px;
+ background:#2563eb;color:white;
+ font-size:16px;font-weight:bold
 }
-
-.header h1 {
-    color: #38bdf8;
-    margin-bottom: 8px;
+.build{background:#059669}
+.back{background:#475569}
+.section{display:none}
+.section.active{display:block}
+.message{
+ padding:13px;background:#334155;
+ border-radius:8px;margin-top:14px;
+ overflow-wrap:anywhere
 }
-
-.header p {
-    color: #cbd5e1;
-}
-
-.card {
-    background: #1e293b;
-    padding: 18px;
-    border-radius: 14px;
-    margin-bottom: 16px;
-    border: 1px solid #334155;
-}
-
-.card h2 {
-    font-size: 18px;
-    color: #38bdf8;
-    margin-top: 0;
-}
-
-.option, .action-btn {
-    display: block;
-    width: 100%;
-    padding: 15px;
-    margin: 10px 0;
-    border: 0;
-    border-radius: 9px;
-    background: #2563eb;
-    color: white;
-    font-size: 16px;
-    font-weight: bold;
-    text-align: left;
-    cursor: pointer;
-}
-
-.action-btn {
-    text-align: center;
-    background: #0891b2;
-}
-
-.option:active, .action-btn:active {
-    opacity: 0.8;
-}
-
-input {
-    width: 100%;
-    padding: 13px;
-    margin: 8px 0 15px;
-    border: 1px solid #475569;
-    border-radius: 8px;
-    background: #0f172a;
-    color: white;
-    font-size: 15px;
-}
-
-label {
-    display: block;
-    color: #e2e8f0;
-    margin-top: 10px;
-}
-
-.section {
-    display: none;
-}
-
-.section.active {
-    display: block;
-}
-
-.preview {
-    width: 100px;
-    height: 100px;
-    object-fit: contain;
-    display: none;
-    margin: 10px auto;
-    border-radius: 15px;
-    background: white;
-}
-
-.message {
-    padding: 12px;
-    margin-top: 12px;
-    border-radius: 8px;
-    background: #334155;
-    color: #e2e8f0;
-    font-size: 14px;
-    overflow-wrap: anywhere;
-}
-
-.back-btn {
-    background: #475569;
-}
-
-.footer {
-    text-align: center;
-    color: #94a3b8;
-    font-size: 12px;
-    padding: 15px;
-}
-</style></head><body><div class="container"><div class="header">
-    <h1>LT APK Builder</h1>
-    <p>Create your Android APK easily</p>
-</div><!-- HOME MENU --><div class="card" id="home">
-    <h2>Choose Your Option</h2><button class="option" onclick="showSection('htmlSection')">
-    1. HTML to APK
-</button>
-
-<button class="option" onclick="showSection('zipSection')">
-    2. ZIP Website to APK
-</button>
-
-<button class="option" onclick="showSection('nameSection')">
-    3. Change App Name
-</button>
-
-<button class="option" onclick="showSection('iconSection')">
-    4. Upload App Icon
-</button>
-
-<button class="option" onclick="showSection('downloadSection')">
-    5. Download APK
-</button>
-
-</div><!-- HTML TO APK --><div class="card section" id="htmlSection">
-    <h2>HTML to APK</h2><label>Select HTML File</label>
+img{max-width:100px;display:none;margin:12px auto}
+</style></head><body>
+<div class="container"><header>
+<h1>LT APK Builder PRO</h1>
+<p>Create Android APK from your website</p>
+</header><div class="card" id="home">
+<h2>Choose Your Option</h2>
+<button onclick="show('html')">1. HTML to APK</button>
+<button onclick="show('zip')">2. ZIP Website to APK</button>
+<button onclick="show('settings')">3. App Settings</button>
+<button onclick="show('icon')">4. App Icon</button>
+<button onclick="show('download')">5. Download APK</button>
+</div><div class="card section" id="html">
+<h2>HTML to APK</h2>
+<label>Select HTML File</label>
 <input type="file" id="htmlFile" accept=".html,.htm">
-
-<div id="htmlMessage" class="message">
-    Select your website HTML file.
-</div>
-
-<button class="action-btn" onclick="checkHTML()">
-    Check HTML File
-</button>
-
-<button class="option back-btn" onclick="goHome()">
-    Back to Home
-</button>
-
-</div><!-- ZIP TO APK --><div class="card section" id="zipSection">
-    <h2>ZIP Website to APK</h2><label>Select Website ZIP File</label>
+<button onclick="selectHTML()">Check HTML File</button>
+<div class="message" id="htmlMessage">No file selected.</div>
+<button class="back" onclick="home()">Back</button>
+</div><div class="card section" id="zip">
+<h2>ZIP Website to APK</h2>
+<label>Select ZIP File</label>
 <input type="file" id="zipFile" accept=".zip">
+<button onclick="selectZIP()">Check ZIP File</button>
+<div class="message" id="zipMessage">No ZIP selected.</div>
+<button class="back" onclick="home()">Back</button>
+</div><div class="card section" id="settings">
+<h2>App Settings</h2>
+<label>App Name</label>
+<input id="appName" maxlength="40" placeholder="My Android App"><label>Package Name</label>
+<input id="packageName" placeholder="com.example.myapp">
 
-<div id="zipMessage" class="message">
-    Select your website ZIP file.
-</div>
+<label>Version Name</label>
+<input id="versionName" value="1.0">
 
-<button class="action-btn" onclick="checkZIP()">
-    Check ZIP File
-</button>
+<button onclick="saveSettings()">Save Settings</button>
 
-<button class="option back-btn" onclick="goHome()">
-    Back to Home
-</button>
-
-</div><!-- CHANGE APP NAME --><div class="card section" id="nameSection">
-    <h2>Change App Name</h2><label>Enter New App Name</label>
-<input type="text" id="appName"
-       placeholder="Example: My Website App"
-       maxlength="40">
-
-<button class="action-btn" onclick="saveAppName()">
-    Save App Name
-</button>
-
-<div id="nameMessage" class="message">
-    Your selected app name will appear here.
-</div>
-
-<button class="option back-btn" onclick="goHome()">
-    Back to Home
-</button>
-
-</div><!-- UPLOAD ICON --><div class="card section" id="iconSection">
-    <h2>Upload App Icon</h2><label>Select Icon Image</label>
+<div class="message" id="settingsMessage"></div>
+<button class="back" onclick="home()">Back</button>
+</div><div class="card section" id="icon">
+<h2>App Icon</h2>
+<label>Select PNG or JPG</label>
 <input type="file" id="iconFile" accept="image/png,image/jpeg">
+<img id="iconPreview">
+<div class="message" id="iconMessage">No icon selected.</div>
+<button onclick="previewIcon()">Preview Icon</button>
+<button class="back" onclick="home()">Back</button>
+</div><div class="card section" id="download">
+<h2>Build APK</h2>
+<p>Upload your website and start the GitHub build.</p><button class="build" onclick="startBuild()">BUILD APK</button>
 
-<img id="iconPreview" class="preview" alt="Icon Preview">
-
-<div id="iconMessage" class="message">
-    Select a PNG or JPG icon.
-</div>
-
-<button class="action-btn" onclick="checkIcon()">
-    Preview Icon
-</button>
-
-<button class="option back-btn" onclick="goHome()">
-    Back to Home
-</button>
-
-</div><!-- DOWNLOAD APK --><div class="card section" id="downloadSection">
-    <h2>Download APK</h2><p>
-    Your APK will be available here after a successful
-    GitHub Actions build.
-</p>
+<div class="message" id="buildMessage">
+Build has not started.
+</div><button onclick="downloadAPK()">DOWNLOAD APK</button>
 
 <div class="message" id="downloadMessage">
-    No APK has been connected yet.
-</div>
+No APK available yet.
+</div><button class="back" onclick="home()">Back</button>
 
-<button class="action-btn" onclick="downloadAPK()">
-    Download APK
-</button>
-
-<button class="option back-btn" onclick="goHome()">
-    Back to Home
-</button>
-
-</div><div class="footer">
-    LT APK Builder | Version 1.0
 </div></div><script>
+let selectedType="html";
+let buildId=null;
 
-function showSection(id) {
-    document.getElementById("home").style.display = "none";
-
-    document.querySelectorAll(".section").forEach(function(section) {
-        section.classList.remove("active");
-    });
-
-    document.getElementById(id).classList.add("active");
+function show(id){
+ document.getElementById("home").style.display="none";
+ document.querySelectorAll(".section").forEach(s=>s.classList.remove("active"));
+ document.getElementById(id).classList.add("active");
 }
 
-function goHome() {
-    document.getElementById("home").style.display = "block";
-
-    document.querySelectorAll(".section").forEach(function(section) {
-        section.classList.remove("active");
-    });
+function home(){
+ document.getElementById("home").style.display="block";
+ document.querySelectorAll(".section").forEach(s=>s.classList.remove("active"));
 }
 
-function checkHTML() {
-    const file = document.getElementById("htmlFile").files[0];
-    const message = document.getElementById("htmlMessage");
-
-    if (!file) {
-        message.textContent = "Please select an HTML file first.";
-        return;
-    }
-
-    message.textContent = "Selected HTML file: " + file.name +
-        ". File selection successful. Build integration is not connected yet.";
+function selectHTML(){
+ const f=document.getElementById("htmlFile").files[0];
+ const m=document.getElementById("htmlMessage");
+ if(!f){m.textContent="Please select an HTML file.";return}
+ selectedType="html";
+ m.textContent="Selected HTML: "+f.name+" | Ready for upload.";
 }
 
-function checkZIP() {
-    const file = document.getElementById("zipFile").files[0];
-    const message = document.getElementById("zipMessage");
-
-    if (!file) {
-        message.textContent = "Please select a ZIP file first.";
-        return;
-    }
-
-    message.textContent = "Selected ZIP file: " + file.name +
-        ". File selection successful. Build integration is not connected yet.";
+function selectZIP(){
+ const f=document.getElementById("zipFile").files[0];
+ const m=document.getElementById("zipMessage");
+ if(!f){m.textContent="Please select a ZIP file.";return}
+ selectedType="zip";
+ m.textContent="Selected ZIP: "+f.name+" | Ready for upload.";
 }
 
-function saveAppName() {
-    const name = document.getElementById("appName").value.trim();
-    const message = document.getElementById("nameMessage");
+function saveSettings(){
+ const name=document.getElementById("appName").value.trim();
+ const pkg=document.getElementById("packageName").value.trim();
+ const version=document.getElementById("versionName").value.trim();
 
-    if (!name) {
-        message.textContent = "Please enter an app name.";
-        return;
-    }
+ if(!name||!pkg||!version){
+  document.getElementById("settingsMessage").textContent="Fill all settings.";
+  return;
+ }
 
-    localStorage.setItem("ltAppName", name);
-    message.textContent = "App name saved in this browser: " + name +
-        ". It has not yet been applied to the Android APK.";
+ if(!/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(pkg)){
+  document.getElementById("settingsMessage").textContent="Invalid package name.";
+  return;
+ }
+
+ localStorage.setItem("ltName",name);
+ localStorage.setItem("ltPackage",pkg);
+ localStorage.setItem("ltVersion",version);
+
+ document.getElementById("settingsMessage").textContent="Settings saved in this browser.";
 }
 
-function checkIcon() {
-    const file = document.getElementById("iconFile").files[0];
-    const message = document.getElementById("iconMessage");
-    const preview = document.getElementById("iconPreview");
-
-    if (!file) {
-        message.textContent = "Please select an icon image first.";
-        preview.style.display = "none";
-        return;
-    }
-
-    if (!file.type.startsWith("image/")) {
-        message.textContent = "Please select a valid image.";
-        preview.style.display = "none";
-        return;
-    }
-
-    const reader = new FileReader();
-
-    reader.onload = function(event) {
-        preview.src = event.target.result;
-        preview.style.display = "block";
-        message.textContent = "Icon preview loaded: " + file.name +
-            ". It has not yet been applied to the Android APK.";
-    };
-
-    reader.readAsDataURL(file);
+function previewIcon(){
+ const f=document.getElementById("iconFile").files[0];
+ if(!f){document.getElementById("iconMessage").textContent="Select an icon first.";return}
+ const img=document.getElementById("iconPreview");
+ img.src=URL.createObjectURL(f);
+ img.style.display="block";
+ document.getElementById("iconMessage").textContent="Icon preview ready. Not yet applied to APK.";
 }
 
-function downloadAPK() {
-    document.getElementById("downloadMessage").textContent =
-        "APK download is not connected yet. First, we need to connect " +
-        "the website to GitHub Actions and its generated APK artifact.";
+async function fileBase64(file){
+ return new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onload=()=>resolve(reader.result.split(",")[1]);
+  reader.onerror=reject;
+  reader.readAsDataURL(file);
+ });
 }
 
+async function startBuild(){
+ const file=selectedType==="html"
+  ?document.getElementById("htmlFile").files[0]
+  :document.getElementById("zipFile").files[0];
+
+ const msg=document.getElementById("buildMessage");
+
+ if(!file){
+  msg.textContent="Please select your website file first.";
+  return;
+ }
+
+ msg.textContent="Preparing upload...";
+
+ try{
+  const payload={
+   type:selectedType,
+   filename:file.name,
+   content:await fileBase64(file),
+   appName:localStorage.getItem("ltName")||"LT APK App",
+   packageName:localStorage.getItem("ltPackage")||"com.lt.apkbuilder.app",
+   versionName:localStorage.getItem("ltVersion")||"1.0"
+  };
+
+  msg.textContent="Connecting to secure build service...";
+
+  const response=await fetch("/.netlify/functions/build",{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify(payload)
+  });
+
+  const result=await response.json();
+
+  if(!response.ok) throw new Error(result.error||"Build request failed.");
+
+  buildId=result.run_id||null;
+  msg.textContent=result.message||"Build request submitted.";
+
+ }catch(error){
+  msg.textContent="Build Error: "+error.message;
+ }
+}
+
+async function downloadAPK(){
+ document.getElementById("downloadMessage").textContent=
+ "APK download will be available after Backend and GitHub Artifact integration is completed.";
+}
 </script></body>
 </html>
