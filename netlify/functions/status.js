@@ -1,7 +1,6 @@
 
 const OWNER = "jaydebbarua05-ship-it";
 const REPO = "-LT-APK-Builder";
-const WORKFLOW = "build-apk.yml";
 
 exports.handler = async function (event) {
   const headers = {
@@ -29,9 +28,12 @@ exports.handler = async function (event) {
 
   try {
     const token = process.env.GH_TOKEN;
+    const runId = event.queryStringParameters?.run_id;
 
-    if (!token) {
-      throw new Error("GH_TOKEN is missing.");
+    if (!token) throw new Error("GH_TOKEN is missing.");
+
+    if (!/^\d+$/.test(runId || "")) {
+      throw new Error("Valid Build ID is required.");
     }
 
     const apiHeaders = {
@@ -40,32 +42,22 @@ exports.handler = async function (event) {
       "X-GitHub-Api-Version": "2022-11-28"
     };
 
-    const response = await fetch(
-      `https://api.github.com/repos/${OWNER}/${REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&branch=main&per_page=1`,
+    const runResponse = await fetch(
+      `https://api.github.com/repos/${OWNER}/${REPO}/actions/runs/${runId}`,
       { headers: apiHeaders }
     );
 
-    const data = await response.json();
+    const run = await runResponse.json();
 
-    if (!response.ok) {
-      throw new Error(data.message || "Could not get build status.");
-    }
-
-    const run = data.workflow_runs?.[0];
-
-    if (!run) {
-      return send(200, {
-        success: true,
-        status: "not_started",
-        message: "No build has started yet."
-      });
+    if (!runResponse.ok) {
+      throw new Error(run.message || "Could not get build status.");
     }
 
     let artifact = null;
 
     if (run.status === "completed" && run.conclusion === "success") {
       const artifactResponse = await fetch(
-        `https://api.github.com/repos/${OWNER}/${REPO}/actions/runs/${run.id}/artifacts`,
+        `https://api.github.com/repos/${OWNER}/${REPO}/actions/runs/${runId}/artifacts`,
         { headers: apiHeaders }
       );
 
@@ -90,9 +82,7 @@ exports.handler = async function (event) {
             ? "APK build completed successfully."
             : "APK build failed.")
         : "APK build is running.",
-      run_url: run.html_url,
       artifact_id: artifact ? artifact.id : null,
-      artifact_name: artifact ? artifact.name : null,
       artifact_available: !!artifact
     });
 
@@ -103,4 +93,3 @@ exports.handler = async function (event) {
     });
   }
 };
-
