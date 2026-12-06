@@ -1,1 +1,6 @@
+[build]
+  publish = "app/src/main/assets"
+  functions = "netlify/functions"
 
+[functions]
+  node_bundler = "esbuild"
