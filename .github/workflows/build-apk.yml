@@ -1,111 +1,91 @@
-name: LT APK Builder PRO
+name: LT APK Builder
 
 on:
-workflow_dispatch:
-inputs:
-content_type:
-description: Choose website type
-required: true
-type: choice
-default: html
-options:
-- html
-- zip
+  workflow_dispatch:
+    inputs:
+      content_type:
+        description: Choose website file type
+        required: true
+        type: choice
+        options:
+          - html
+          - zip
 
 permissions:
-contents: read
+  contents: read
 
 jobs:
-build:
-name: Build Android APK
-runs-on: ubuntu-latest
+  build:
+    runs-on: ubuntu-latest
 
-steps:
-  - name: Checkout Repository
-    uses: actions/checkout@v4
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-  - name: Setup Java 17
-    uses: actions/setup-java@v4
-    with:
-      distribution: temurin
-      java-version: '17'
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
 
-  - name: Setup Gradle
-    uses: gradle/actions/setup-gradle@v4
-    with:
-      gradle-version: '8.9'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
 
-  - name: Prepare HTML Website
-    if: ${{ inputs.content_type == 'html' }}
-    run: |
-      test -s app/src/main/assets/index.html
-      echo "HTML website found successfully."
+      - name: Prepare website files
+        shell: bash
+        run: |
+          mkdir -p app/src/main/assets
 
-  - name: Prepare ZIP Website
-    if: ${{ inputs.content_type == 'zip' }}
-    run: |
-      python3 - <<'PY'
-      import zipfile
-      from pathlib import Path
+          if [ "${{ github.event.inputs.content_type }}" = "zip" ]; then
+            if [ ! -f app/src/main/assets/site.zip ]; then
+              echo "ZIP file not found."
+              exit 1
+            fi
 
-      zip_path = Path("app/src/main/assets/site.zip")
-      output_dir = Path("app/src/main/assets").resolve()
+            mkdir -p /tmp/website
+            unzip -o app/src/main/assets/site.zip -d /tmp/website
 
-      if not zip_path.is_file():
-          raise SystemExit("Website ZIP file not found.")
+            if [ -f /tmp/website/index.html ]; then
+              cp -r /tmp/website/. app/src/main/assets/
+            else
+              FOUND_INDEX=$(find /tmp/website -name index.html -print -quit)
 
-      with zipfile.ZipFile(zip_path) as archive:
-          for item in archive.infolist():
-              target = (output_dir / item.filename).resolve()
+              if [ -z "$FOUND_INDEX" ]; then
+                echo "ZIP must contain an index.html file."
+                exit 1
+              fi
 
-              if not target.is_relative_to(output_dir):
-                  raise SystemExit("Unsafe ZIP path detected.")
+              WEBSITE_DIR=$(dirname "$FOUND_INDEX")
+              cp -r "$WEBSITE_DIR"/. app/src/main/assets/
+            fi
 
-              if item.file_size > 50 * 1024 * 1024:
-                  raise SystemExit("ZIP contains an oversized file.")
+            rm -f app/src/main/assets/site.zip
+          fi
+          if [ ! -f app/src/main/assets/index.html ]; then
+            echo "index.html not found."
+            exit 1
+          fi
 
-          archive.extractall(output_dir)
+      - name: Build APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
 
-      index_file = output_dir / "index.html"
+      - name: Verify APK
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
 
-      if not index_file.is_file():
-          raise SystemExit("ZIP must contain index.html at its root.")
+          if [ ! -f "$APK" ]; then
+            echo "APK file was not created."
+            exit 1
+          fi
 
-      print("ZIP website extracted successfully.")
-      PY
+          ls -lh "$APK"
 
-  - name: Verify Website
-    run: |
-      test -s app/src/main/assets/index.html
-      echo "Website verification successful."
-
-  - name: Build Android APK
-    run: |
-      gradle --no-daemon --stacktrace :app:assembleDebug
-
-  - name: Verify APK
-    run: |
-      APK="app/build/outputs/apk/debug/app-debug.apk"
-
-      test -s "$APK"
-
-      unzip -p "$APK" assets/index.html > /tmp/index.html
-
-      test -s /tmp/index.html
-
-      echo "APK verification successful."
-
-  - name: Upload APK Artifact
-    uses: actions/upload-artifact@v4
-    with:
-      name: LT-APK-Builder-${{ github.run_id }}
-      path: app/build/outputs/apk/debug/app-debug.apk
-      if-no-files-found: error
-      retention-days: 7
-
-  - name: Build Summary
-    if: success()
-    run: |
-      echo "## LT APK Builder PRO" >> $GITHUB_STEP_SUMMARY
-      echo "APK build completed successfully." >> $GITHUB_STEP_SUMMARY
-      echo "APK artifact uploaded successfully." >> $GITHUB_STEP_SUMMARY
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: LT-APK-Builder-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
