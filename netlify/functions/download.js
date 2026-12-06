@@ -1,5 +1,3 @@
-
-
 const OWNER = "jaydebbarua05-ship-it";
 const REPO = "-LT-APK-Builder";
 
