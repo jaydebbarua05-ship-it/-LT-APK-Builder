@@ -3,8 +3,10 @@ const REPO = "-LT-APK-Builder";
 const BRANCH = "main";
 const WORKFLOW = "build-apk.yml";
 
+const API = "https://api.github.com";
+
 const headers = {
-Authorization: "Bearer ${process.env.GH_TOKEN}",
+Authorization: `Bearer ${process.env.GH_TOKEN}`,
 Accept: "application/vnd.github+json",
 "X-GitHub-Api-Version": "2022-11-28"
 };
@@ -12,142 +14,186 @@ Accept: "application/vnd.github+json",
 async function githubRequest(url, options = {}) {
 const response = await fetch(url, {
 ...options,
-headers: { ...headers, ...options.headers }
+headers: {
+...headers,
+...options.headers
+}
 });
 
 const text = await response.text();
 
+let data = {};
+try {
+data = text ? JSON.parse(text) : {};
+} catch {
+data = { message: text };
+}
+
 if (!response.ok) {
-throw new Error("GitHub API ${response.status}: ${text}");
+throw new Error(
+`GitHub API ${response.status}: ${data.message || text}`
+);
 }
 
-return text ? JSON.parse(text) : null;
+return data;
 }
 
-exports.handler = async (event) => {
-const cors = {
+function send(statusCode, body) {
+return {
+statusCode,
+headers: {
+"Content-Type": "application/json",
 "Access-Control-Allow-Origin": "*",
 "Access-Control-Allow-Headers": "Content-Type",
-"Access-Control-Allow-Methods": "POST, OPTIONS",
-"Content-Type": "application/json"
+"Access-Control-Allow-Methods": "POST, OPTIONS"
+},
+body: JSON.stringify(body)
 };
+}
 
+exports.handler = async function (event) {
 if (event.httpMethod === "OPTIONS") {
-return { statusCode: 200, headers: cors, body: "" };
+return send(200, { success: true });
 }
 
 if (event.httpMethod !== "POST") {
-return {
-statusCode: 405,
-headers: cors,
-body: JSON.stringify({ error: "Method not allowed" })
-};
+return send(405, {
+success: false,
+message: "Only POST requests are allowed."
+});
 }
 
 try {
 if (!process.env.GH_TOKEN) {
-throw new Error("GH_TOKEN is missing in Netlify.");
+throw new Error("GH_TOKEN is missing in Netlify environment variables.");
 }
 
-const data = JSON.parse(event.body || "{}");
+const input = JSON.parse(event.body || "{}");
 
-if (!["html", "zip"].includes(data.type)) {
-  throw new Error("Invalid website type.");
+const {
+  type,
+  filename,
+  content,
+  appName,
+  packageName,
+  versionName
+} = input;
+
+if (!["html", "zip"].includes(type)) {
+  throw new Error("Please select HTML or ZIP.");
 }
 
-if (!data.content || typeof data.content !== "string") {
-  throw new Error("Website file is missing.");
+if (!content || typeof content !== "string") {
+  throw new Error("Please upload a valid file.");
 }
 
-if (data.content.length > 10000000) {
-  throw new Error("File is too large.");
+const fileBuffer = Buffer.from(content, "base64");
+
+if (fileBuffer.length === 0) {
+  throw new Error("Uploaded file is empty.");
 }
 
-if (!data.appName || !data.packageName || !data.versionName) {
-  throw new Error("App settings are missing.");
+if (fileBuffer.length > 7 * 1024 * 1024) {
+  throw new Error("File size must be 7 MB or less.");
 }
 
-const filePath = data.type === "html"
+if (type === "html" && !/\.html?$/i.test(filename || "")) {
+  throw new Error("Please upload an HTML file.");
+}
+
+if (type === "zip" && !/\.zip$/i.test(filename || "")) {
+  throw new Error("Please upload a ZIP file.");
+}
+
+const filePath = type === "html"
   ? "app/src/main/assets/index.html"
   : "app/src/main/assets/site.zip";
 
-const apiUrl =
-  `https://api.github.com/repos/${OWNER}/${REPO}/contents/${filePath}`;
+const encodedContent = fileBuffer.toString("base64");
 
-let sha = null;
+const contentsUrl =
+  `${API}/repos/${OWNER}/${REPO}/contents/${filePath}`;
+
+let existingFile = null;
 
 try {
-  const existing = await githubRequest(
-    `${apiUrl}?ref=${BRANCH}`
+  existingFile = await githubRequest(
+    `${contentsUrl}?ref=${BRANCH}`
   );
-  sha = existing.sha;
 } catch (error) {
   if (!String(error.message).includes("404")) {
     throw error;
   }
 }
 
-const fileBody = {
-  message: `Upload website: ${data.filename || data.type}`,
-  content: data.content,
+const uploadBody = {
+  message: `Upload website file: ${filename || filePath}`,
+  content: encodedContent,
   branch: BRANCH
 };
 
-if (sha) fileBody.sha = sha;
-
-await githubRequest(apiUrl, {
-  method: "PUT",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify(fileBody)
-});
-
-const dispatchUrl =
-  `https://api.github.com/repos/${OWNER}/${REPO}/actions/workflows/${WORKFLOW}/dispatches`;
-
-await githubRequest(dispatchUrl, {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({
-    ref: BRANCH,
-    inputs: {
-      content_type: data.type
-    }
-  })
-});
-
-// Wait briefly, then identify the newly created workflow run.
-await new Promise(resolve => setTimeout(resolve, 2000));
-
-const runs = await githubRequest(
-  `https://api.github.com/repos/${OWNER}/${REPO}/actions/workflows/${WORKFLOW}/runs?branch=${BRANCH}&event=workflow_dispatch&per_page=10`
-);
-
-const run = runs.workflow_runs?.[0];
-
-if (!run) {
-  throw new Error("Workflow started but Run ID could not be found.");
+if (existingFile && existingFile.sha) {
+  uploadBody.sha = existingFile.sha;
 }
 
-return {
-  statusCode: 200,
-  headers: cors,
-  body: JSON.stringify({
-    success: true,
-    message: "APK build started successfully.",
-    run_id: run.id,
-    run_url: run.html_url,
-    status: run.status
-  })
-};
+await githubRequest(contentsUrl, {
+  method: "PUT",
+  headers: {
+    "Content-Type": "application/json"
+  },
+  body: JSON.stringify(uploadBody)
+});
+
+const startedAt = new Date(Date.now() - 5000).toISOString();
+
+await githubRequest(
+  `${API}/repos/${OWNER}/${REPO}/actions/workflows/${WORKFLOW}/dispatches`,
+  {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      ref: BRANCH,
+      inputs: {
+        content_type: type
+      }
+    })
+  }
+);
+
+let run = null;
+
+for (let attempt = 0; attempt < 6; attempt++) {
+  await new Promise(resolve => setTimeout(resolve, 2000));
+
+  const result = await githubRequest(
+    `${API}/repos/${OWNER}/${REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&branch=${BRANCH}&per_page=10`
+  );
+
+  run = (result.workflow_runs || []).find(item =>
+    item.created_at >= startedAt
+  );
+
+  if (run) break;
+}
+
+return send(200, {
+  success: true,
+  message: "Build request sent successfully.",
+  runId: run ? run.id : null,
+  runUrl: run ? run.html_url : null,
+  run_id: run ? run.id : null,
+  run_url: run ? run.html_url : null,
+  appName: appName || "",
+  packageName: packageName || "",
+  versionName: versionName || ""
+});
 
 } catch (error) {
-return {
-statusCode: 500,
-headers: cors,
-body: JSON.stringify({
+return send(500, {
 success: false,
-error: error.message
-})
-};
+message: error.message || "Build request failed."
+});
 }
 };
