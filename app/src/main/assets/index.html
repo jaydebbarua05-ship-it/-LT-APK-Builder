@@ -1,157 +1,475 @@
-<!DOCTYPE html><html lang="en">
+<!DOCTYPE html>
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>LT APK Builder</title><style>
-*{box-sizing:border-box}
-body{
-margin:0;
-padding:15px;
-font-family:Arial,sans-serif;
-background:#101827;
-color:white;
+
+<title>LT APK Builder</title>
+
+<style>
+* {
+    box-sizing: border-box;
 }
-.container{max-width:650px;margin:auto}
-h1{text-align:center;color:#38bdf8}
-.card{
-background:#1e293b;
-padding:16px;
-border-radius:12px;
-margin-bottom:15px;
+
+body {
+    margin: 0;
+    padding: 15px;
+    font-family: Arial, sans-serif;
+    background: #101827;
+    color: white;
 }
-label{display:block;margin:12px 0 6px}
-input,textarea,button{
-width:100%;
-padding:12px;
-margin-bottom:10px;
-border-radius:8px;
-font-size:15px;
+
+.container {
+    max-width: 650px;
+    margin: auto;
 }
-input,textarea{
-background:#0f172a;
-color:white;
-border:1px solid #475569;
+
+h1 {
+    text-align: center;
+    color: #38bdf8;
+    margin-bottom: 5px;
 }
-textarea{
-height:230px;
-font-family:monospace;
+
+.subtitle {
+    text-align: center;
+    color: #cbd5e1;
+    font-size: 13px;
+    margin-bottom: 20px;
 }
-button{
-border:0;
-background:#0284c7;
-color:white;
-font-weight:bold;
+
+.card {
+    background: #1e293b;
+    padding: 16px;
+    border-radius: 12px;
+    margin-bottom: 15px;
 }
-.green{background:#16a34a}
-.preview{
-width:100%;
-height:350px;
-background:white;
-border:0;
-border-radius:8px;
+
+h3 {
+    color: #38bdf8;
+    margin-top: 0;
 }
-.small{text-align:center;color:#cbd5e1;font-size:13px}
-#iconPreview{
-width:70px;height:70px;
-object-fit:contain;display:none;
+
+label {
+    display: block;
+    margin: 12px 0 6px;
 }
-</style></head><body>
-<div class="container"><h1>LT APK Builder</h1>
-<p class="small">HTML Website to Android APK Builder</p><div class="card">
-<h3>1. App Settings</h3><label>Application Name</label>
-<input id="appName" value="My LT App">
+
+input, textarea, button {
+    width: 100%;
+    padding: 12px;
+    margin-bottom: 10px;
+    border-radius: 8px;
+    font-size: 15px;
+}
+
+input, textarea {
+    background: #0f172a;
+    color: white;
+    border: 1px solid #475569;
+}
+
+textarea {
+    height: 230px;
+    font-family: monospace;
+    resize: vertical;
+}
+
+button {
+    border: none;
+    background: #0284c7;
+    color: white;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.green {
+    background: #16a34a;
+}
+
+.orange {
+    background: #ea580c;
+}
+
+.preview {
+    width: 100%;
+    height: 350px;
+    background: white;
+    border: none;
+    border-radius: 8px;
+}
+
+.small {
+    text-align: center;
+    color: #cbd5e1;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+#iconPreview {
+    width: 80px;
+    height: 80px;
+    object-fit: contain;
+    display: none;
+    background: white;
+    padding: 5px;
+    border-radius: 12px;
+}
+
+#status {
+    color: #4ade80;
+    text-align: center;
+    font-size: 13px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h1>LT APK Builder</h1>
+
+<p class="subtitle">
+HTML Website to Android APK Builder
+</p>
+
+<!-- APP SETTINGS -->
+
+<div class="card">
+
+<h3>1. App Settings</h3>
+
+<label>Application Name</label>
+
+<input
+type="text"
+id="appName"
+placeholder="Enter Application Name"
+value="My LT App"
+>
 
 <label>Application Icon</label>
-<input type="file" id="iconFile" accept="image/*">
-<img id="iconPreview">
 
-</div><div class="card">
-<h3>2. HTML Editor</h3><label>Write HTML Code</label>
+<input
+type="file"
+id="iconFile"
+accept="image/*"
+>
+
+<img id="iconPreview" alt="Icon Preview">
+
+<p class="small" id="iconStatus">
+No icon selected
+</p>
+
+</div>
+
+<!-- HTML EDITOR -->
+
+<div class="card">
+
+<h3>2. Website Files</h3>
+
+<label>Upload HTML File</label>
+
+<input
+type="file"
+id="htmlFile"
+accept=".html,.htm,text/html"
+>
+
+<label>Upload ZIP Website</label>
+
+<input
+type="file"
+id="zipFile"
+accept=".zip,application/zip"
+>
+
+<p class="small" id="fileStatus">
+No website file selected
+</p>
+
+<label>Write HTML Code</label>
 
 <textarea id="htmlCode"><!DOCTYPE html>
 <html>
 <head>
 <title>My App</title>
+
 <style>
-body{
-font-family:Arial;
-text-align:center;
-background:#e0f2fe;
-padding:30px;
+body {
+    font-family: Arial;
+    text-align: center;
+    background: #e0f2fe;
+    padding: 30px;
 }
-h1{color:#0369a1}
-</style></head>
+
+h1 {
+    color: #0369a1;
+}
+</style>
+
+</head>
+
 <body>
+
 <h1>Welcome to My App</h1>
+
 <p>Created with LT APK Builder</p>
+
 </body>
-</html></textarea><label>Upload HTML File</label>
-<input type="file" id="htmlFile" accept=".html,.htm">
+</html></textarea>
 
-<label>Upload ZIP Website</label>
-<input type="file" id="zipFile" accept=".zip">
+<button class="green" onclick="previewHTML()">
+Preview Website
+</button>
 
-<button class="green" onclick="previewHTML()">Preview Website</button>
-<button onclick="downloadHTML()">Download HTML</button>
+<button onclick="downloadHTML()">
+Download HTML
+</button>
 
-</div><div class="card">
+</div>
+
+<!-- PREVIEW -->
+
+<div class="card">
+
 <h3>3. Website Preview</h3>
-<iframe class="preview" id="preview"></iframe>
-</div><div class="card">
-<h3>4. Build Project</h3>
-<p>Prepare your website files for Android packaging.</p>
-<button class="green" onclick="prepareProject()">Download HTML Project</button>
-<p class="small" id="status">Ready</p>
-</div></div><script>
-const htmlCode=document.getElementById("htmlCode");
 
-function previewHTML(){
-document.getElementById("preview").srcdoc=htmlCode.value;
+<iframe
+class="preview"
+id="preview"
+title="Website Preview"
+sandbox="allow-scripts"
+></iframe>
+
+</div>
+
+<!-- BUILD APK -->
+
+<div class="card">
+
+<h3>4. Build Android APK</h3>
+
+<p class="small">
+Check your application name, icon and website files
+before building.
+</p>
+
+<button class="orange" onclick="buildAPK()">
+Build APK
+</button>
+
+<p id="status">
+Ready
+</p>
+
+<p class="small">
+APK generation requires GitHub Actions and a connected
+backend. That connection will be added in the next stage.
+</p>
+
+</div>
+
+</div>
+
+<script>
+
+const htmlCode = document.getElementById("htmlCode");
+
+const htmlFile = document.getElementById("htmlFile");
+
+const zipFile = document.getElementById("zipFile");
+
+const iconFile = document.getElementById("iconFile");
+
+const status = document.getElementById("status");
+
+let selectedZip = null;
+
+let selectedIcon = null;
+
+
+// WEBSITE PREVIEW
+
+function previewHTML() {
+
+    document.getElementById("preview").srcdoc =
+        htmlCode.value;
+
 }
 
-function downloadHTML(){
-downloadFile(htmlCode.value,"index.html","text/html");
+
+// DOWNLOAD HTML
+
+function downloadHTML() {
+
+    const blob = new Blob(
+        [htmlCode.value],
+        { type: "text/html" }
+    );
+
+    downloadBlob(blob, "index.html");
+
 }
 
-function downloadFile(content,name,type){
-const blob=new Blob([content],{type:type});
-const url=URL.createObjectURL(blob);
-const a=document.createElement("a");
-a.href=url;
-a.download=name;
-a.click();
-setTimeout(()=>URL.revokeObjectURL(url),1000);
+
+// DOWNLOAD FILE
+
+function downloadBlob(blob, filename) {
+
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement("a");
+
+    a.href = url;
+    a.download = filename;
+
+    document.body.appendChild(a);
+
+    a.click();
+
+    a.remove();
+
+    setTimeout(() => {
+        URL.revokeObjectURL(url);
+    }, 2000);
+
 }
 
-document.getElementById("htmlFile").addEventListener("change",function(e){
-const file=e.target.files[0];
-if(!file)return;
-const reader=new FileReader();
-reader.onload=function(){
-htmlCode.value=reader.result;
-previewHTML();
-};
-reader.readAsText(file);
+
+// HTML FILE UPLOAD
+
+htmlFile.addEventListener("change", function(e) {
+
+    const file = e.target.files[0];
+
+    if (!file) return;
+
+    zipFile.value = "";
+    selectedZip = null;
+
+    const reader = new FileReader();
+
+    reader.onload = function() {
+
+        htmlCode.value = reader.result;
+
+        previewHTML();
+
+        document.getElementById("fileStatus").innerText =
+            "HTML selected: " + file.name;
+
+    };
+
+    reader.onerror = function() {
+
+        alert("Unable to read HTML file.");
+
+    };
+
+    reader.readAsText(file);
+
 });
 
-document.getElementById("iconFile").addEventListener("change",function(e){
-const file=e.target.files[0];
-if(!file)return;
-const img=document.getElementById("iconPreview");
-img.src=URL.createObjectURL(file);
-img.style.display="block";
+
+// ZIP FILE UPLOAD
+
+zipFile.addEventListener("change", function(e) {
+
+    const file = e.target.files[0];
+
+    if (!file) return;
+
+    htmlFile.value = "";
+
+    selectedZip = file;
+
+    document.getElementById("fileStatus").innerText =
+        "ZIP selected: " + file.name;
+
+    status.innerText =
+        "ZIP selected. Extraction support is not connected yet.";
+
 });
 
-function prepareProject(){
-if(!document.getElementById("appName").value.trim()){
-alert("Enter application name");
-return;
-}
-downloadHTML();
-document.getElementById("status").innerText=
-"HTML downloaded. Android APK build requires GitHub Actions.";
+
+// ICON UPLOAD
+
+iconFile.addEventListener("change", function(e) {
+
+    const file = e.target.files[0];
+
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+
+        alert("Please select an image file.");
+
+        iconFile.value = "";
+
+        return;
+
+    }
+
+    selectedIcon = file;
+
+    const img = document.getElementById("iconPreview");
+
+    const url = URL.createObjectURL(file);
+
+    img.src = url;
+
+    img.style.display = "block";
+
+    document.getElementById("iconStatus").innerText =
+        "Icon selected: " + file.name;
+
+});
+
+
+// BUILD APK BUTTON
+
+function buildAPK() {
+
+    const appName =
+        document.getElementById("appName").value.trim();
+
+    if (!appName) {
+
+        alert("Please enter Application Name.");
+
+        return;
+
+    }
+
+    if (!selectedZip && !htmlFile.files[0] &&
+        !htmlCode.value.trim()) {
+
+        alert("Please select a website file or enter HTML code.");
+
+        return;
+
+    }
+
+    status.innerText =
+        "Your project is ready for the next integration step.";
+
+    alert(
+        "Application Name: " + appName +
+        "\n\nWebsite information received." +
+        "\n\nGitHub Actions and backend connection is still required to generate the APK."
+    );
+
 }
 
+
+// INITIAL PREVIEW
+
 previewHTML();
-</script></body>
+
+</script>
+
+</body>
 </html>
