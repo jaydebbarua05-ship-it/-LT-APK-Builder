@@ -5,7 +5,7 @@ const BRANCH = "main";
 const WORKFLOW = "build-apk.yml";
 const API = "https://api.github.com";
 
-const headers = {
+const apiHeaders = {
   Authorization: `Bearer ${process.env.GH_TOKEN}`,
   Accept: "application/vnd.github+json",
   "X-GitHub-Api-Version": "2022-11-28"
@@ -14,7 +14,7 @@ const headers = {
 async function githubRequest(url, options = {}) {
   const response = await fetch(url, {
     ...options,
-    headers: { ...headers, ...options.headers }
+    headers: { ...apiHeaders, ...options.headers }
   });
 
   const text = await response.text();
@@ -84,8 +84,8 @@ exports.handler = async function (event) {
 
     const fileBuffer = Buffer.from(content, "base64");
 
-    if (!fileBuffer.length || fileBuffer.length > 7 * 1024 * 1024) {
-      throw new Error("File must be between 1 byte and 7 MB.");
+    if (!fileBuffer.length || fileBuffer.length > 4 * 1024 * 1024) {
+      throw new Error("File must be between 1 byte and 4 MB.");
     }
 
     if (type === "html" && !/\.html?$/i.test(filename || "")) {
@@ -116,15 +116,12 @@ exports.handler = async function (event) {
       ? "app/src/main/assets/index.html"
       : "app/src/main/assets/site.zip";
 
-    const contentsUrl =
-      `${API}/repos/${OWNER}/${REPO}/contents/${filePath}`;
+    const contentsUrl = `${API}/repos/${OWNER}/${REPO}/contents/${filePath}`;
 
     let existingFile = null;
 
     try {
-      existingFile = await githubRequest(
-        `${contentsUrl}?ref=${BRANCH}`
-      );
+      existingFile = await githubRequest(`${contentsUrl}?ref=${BRANCH}`);
     } catch (error) {
       if (!String(error.message).includes("404")) {
         throw error;
@@ -147,6 +144,12 @@ exports.handler = async function (event) {
       body: JSON.stringify(uploadBody)
     });
 
+    const before = await githubRequest(
+      `${API}/repos/${OWNER}/${REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&branch=${BRANCH}&per_page=1`
+    );
+
+    const previousRunId = before.workflow_runs?.[0]?.id || 0;
+
     await githubRequest(
       `${API}/repos/${OWNER}/${REPO}/actions/workflows/${WORKFLOW}/dispatches`,
       {
@@ -164,10 +167,29 @@ exports.handler = async function (event) {
       }
     );
 
+    let runId = null;
+
+    for (let attempt = 0; attempt < 5; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 1500));
+
+      const runs = await githubRequest(
+        `${API}/repos/${OWNER}/${REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&branch=${BRANCH}&per_page=5`
+      );
+
+      const newRun = (runs.workflow_runs || []).find(
+        run => run.id > previousRunId
+      );
+
+      if (newRun) {
+        runId = newRun.id;
+        break;
+      }
+    }
+
     return send(200, {
       success: true,
-      message: "Build request sent successfully. Check GitHub Actions.",
-      run_id: null,
+      message: "Build request sent successfully.",
+      run_id: runId,
       appName: name,
       packageName: pkg,
       versionName: version
@@ -180,4 +202,3 @@ exports.handler = async function (event) {
     });
   }
 };
-
