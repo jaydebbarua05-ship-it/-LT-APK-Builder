@@ -1,32 +1,36 @@
+
 plugins {
-id 'com.android.application'
+    id 'com.android.application'
 }
 
 android {
-namespace 'com.lt.apkbuilder.app'
-compileSdk 35
+    namespace 'com.lt.apkbuilder.app'
+    compileSdk 35
 
-defaultConfig {
-    applicationId 'com.lt.apkbuilder.app'
-    minSdk 23
-    targetSdk 35
-    versionCode 1
-    versionName '1.0'
-}
+    defaultConfig {
+        applicationId project.findProperty("APP_PACKAGE")
+                ?: 'com.lt.apkbuilder.app'
 
-buildTypes {
-    release {
-        minifyEnabled false
+        minSdk 23
+        targetSdk 35
+
+        versionCode 1
+        versionName project.findProperty("APP_VERSION")
+                ?: '1.0'
     }
 
-    debug {
-        minifyEnabled false
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+
+        debug {
+            minifyEnabled false
+        }
     }
-}
 
-compileOptions {
-    sourceCompatibility JavaVersion.VERSION_17
-    targetCompatibility JavaVersion.VERSION_17
-}
-
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
 }
