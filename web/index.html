@@ -1,329 +1,254 @@
-<!DOCTYPE html>
-<html lang="en">
+<!DOCTYPE html><html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>LT APK Builder PRO</title>
-
-<style>
+<title>LT APK Builder PRO</title><style>
 *{box-sizing:border-box}
 body{
-    margin:0;
-    padding:15px;
-    background:#101827;
-    color:white;
-    font-family:Arial,sans-serif;
+ margin:0;padding:15px;
+ background:#101827;color:white;
+ font-family:Arial,sans-serif
 }
 .container{max-width:600px;margin:auto}
 h1{text-align:center;color:#60a5fa}
 .subtitle{text-align:center;color:#bbb}
 .card{
-    background:#1e293b;
-    padding:18px;
-    margin:15px 0;
-    border-radius:12px;
+ background:#1e293b;padding:18px;
+ margin:15px 0;border-radius:12px
 }
 button{
-    width:100%;
-    padding:14px;
-    margin:7px 0;
-    border:0;
-    border-radius:8px;
-    background:#2563eb;
-    color:white;
-    font-size:16px;
-    font-weight:bold;
+ width:100%;padding:14px;margin:7px 0;
+ border:0;border-radius:8px;
+ background:#2563eb;color:white;
+ font-size:16px;font-weight:bold
 }
 button:disabled{opacity:.5}
 input{
-    width:100%;
-    padding:12px;
-    margin:7px 0;
-    border-radius:7px;
-    border:1px solid #64748b;
-    background:#0f172a;
-    color:white;
+ width:100%;padding:12px;margin:7px 0;
+ border-radius:7px;border:1px solid #64748b;
+ background:#0f172a;color:white
 }
 label{display:block;margin-top:12px}
 .section{display:none}
 .status{
-    background:#0f172a;
-    padding:12px;
-    border-radius:8px;
-    margin-top:12px;
-    overflow-wrap:anywhere;
+ background:#0f172a;padding:12px;
+ border-radius:8px;margin-top:12px;
+ overflow-wrap:anywhere
 }
 #iconPreview{
-    width:120px;
-    height:120px;
-    object-fit:cover;
-    display:none;
-    margin:15px auto;
-    border-radius:20px;
+ width:110px;height:110px;object-fit:cover;
+ display:none;margin:15px auto;border-radius:20px
 }
-</style>
-</head>
-
-<body>
-<div class="container">
-
-<h1>LT APK Builder PRO</h1>
-<p class="subtitle">Create Android APK from your website</p>
-
-<div id="home" class="card">
-<h2>Choose Your Option</h2>
-
-<button onclick="show('html')">1. HTML to APK</button>
-<button onclick="show('zip')">2. ZIP Website to APK</button>
-<button onclick="show('settings')">3. App Settings</button>
-<button onclick="show('icon')">4. App Icon</button>
-<button onclick="show('download')">5. Download APK</button>
-<button onclick="show('download')">
-🚀 BUILD APK
-</button>
-</div>
-
-<div id="html" class="card section">
-<h2>HTML to APK</h2>
+</style></head><body>
+<div class="container"><h1>LT APK Builder PRO</h1>
+<p class="subtitle">Create Android APK from HTML or ZIP Website</p><div id="home" class="card">
+<h2>Dashboard</h2>
+<button onclick="show('html')">HTML to APK</button>
+<button onclick="show('zip')">ZIP Website to APK</button>
+<button onclick="show('settings')">App Settings</button>
+<button onclick="show('icon')">App Icon</button>
+<button onclick="show('build')">BUILD APK</button>
+<button onclick="show('download')">DOWNLOAD APK</button>
+</div><div id="html" class="card section">
+<h2>HTML Website</h2>
 <input type="file" id="htmlFile" accept=".html,.htm">
-<button onclick="selectHTML()">Select HTML</button>
-<div class="status" id="htmlStatus">No HTML selected.</div>
+<button onclick="selectFile('html')">Select HTML</button>
+<div class="status" id="htmlStatus">No file selected.</div>
 <button onclick="show('home')">Back</button>
-</div>
-
-<div id="zip" class="card section">
-<h2>ZIP Website to APK</h2>
+</div><div id="zip" class="card section">
+<h2>ZIP Website</h2>
 <input type="file" id="zipFile" accept=".zip">
-<button onclick="selectZIP()">Select ZIP</button>
-<div class="status" id="zipStatus">No ZIP selected.</div>
+<button onclick="selectFile('zip')">Select ZIP</button>
+<div class="status" id="zipStatus">No file selected.</div>
 <button onclick="show('home')">Back</button>
-</div>
-
-<div id="settings" class="card section">
-<h2>App Settings</h2>
-
-<label>App Name</label>
-<input id="appName" value="LT Media Player">
+</div><div id="settings" class="card section">
+<h2>App Settings</h2><label>App Name</label>
+<input id="appName" value="My Website App">
 
 <label>Package Name</label>
-<input id="packageName" value="com.lt.mediaplayer">
+<input id="packageName" value="com.example.myapp">
 
 <label>Version Name</label>
 <input id="versionName" value="1.0">
 
 <button onclick="saveSettings()">Save Settings</button>
+
 <div class="status" id="settingsStatus"></div>
 <button onclick="show('home')">Back</button>
-</div>
-
-<div id="icon" class="card section">
+</div><div id="icon" class="card section">
 <h2>App Icon</h2>
-<input type="file" id="iconFile" accept="image/png,image/jpeg,image/webp">
-<img id="iconPreview" alt="Icon Preview">
+<input type="file" id="iconFile" accept="image/png,image/jpeg">
+<img id="iconPreview" alt="Icon preview">
 <button onclick="previewIcon()">Preview Icon</button>
-<div class="status" id="iconStatus">
-No icon selected.
-</div>
+<div class="status" id="iconStatus">No icon selected.</div>
 <button onclick="show('home')">Back</button>
-</div>
-
-<div id="download" class="card section">
-<h2>Build Your APK</h2>
-
+</div><div id="build" class="card section">
+<h2>Build APK</h2>
 <div class="status" id="buildStatus">
-Select an HTML or ZIP file first.
+Select HTML or ZIP website first.
 </div>
-
-<button id="buildButton" onclick="startBuild()">
-🚀 BUILD APK
-</button>
-
-<button id="downloadButton" onclick="downloadAPK()" disabled>
+<button id="buildButton" onclick="startBuild()">🚀 BUILD APK</button>
+<button onclick="show('home')">Back</button>
+</div><div id="download" class="card section">
+<h2>Download APK</h2>
+<div class="status" id="downloadStatus">
+No APK available yet.
+</div>
+<button id="downloadButton" disabled onclick="downloadAPK()">
 ⬇ DOWNLOAD APK
 </button>
-
 <button onclick="show('home')">Back</button>
-</div>
-
-</div>
-
-<script>
-let selectedType = "";
-let selectedFile = null;
-let runId = "";
+</div></div><script>
+let selectedFile=null;
+let selectedType="";
+let runId="";
+let downloadUrl="";
 
 function show(id){
-    document.querySelectorAll(".section").forEach(el=>{
-        el.style.display="none";
-    });
-    document.getElementById("home").style.display="none";
-    document.getElementById(id).style.display="block";
-
-    if(id==="home"){
-        document.getElementById("home").style.display="block";
-    }
+ document.querySelectorAll(".section").forEach(x=>x.style.display="none");
+ document.getElementById("home").style.display="none";
+ document.getElementById(id).style.display="block";
+ if(id==="home")document.getElementById("home").style.display="block";
 }
 
-function selectHTML(){
-    const file=document.getElementById("htmlFile").files[0];
+function selectFile(type){
+ const input=document.getElementById(type==="html"?"htmlFile":"zipFile");
+ const file=input.files[0];
 
-    if(!file){
-        alert("Please select an HTML file.");
-        return;
-    }
+ if(!file){alert("Please select a file.");return;}
 
-    selectedFile=file;
-    selectedType="html";
+ if(type==="html" && !/\.(html|htm)$/i.test(file.name)){
+  alert("Select an HTML file.");return;
+ }
 
-    document.getElementById("htmlStatus").textContent=
-        "Selected HTML: "+file.name+" | Ready for upload.";
+ if(type==="zip" && !/\.zip$/i.test(file.name)){
+  alert("Select a ZIP file.");return;
+ }
 
-    document.getElementById("buildStatus").textContent=
-        "HTML selected: "+file.name;
-}
+ if(file.size>7*1024*1024){
+  alert("Maximum file size is 7 MB.");return;
+ }
 
-function selectZIP(){
-    const file=document.getElementById("zipFile").files[0];
+ selectedFile=file;
+ selectedType=type;
 
-    if(!file){
-        alert("Please select a ZIP file.");
-        return;
-    }
+ document.getElementById(type+"Status").textContent=
+ "Selected: "+file.name;
 
-    selectedFile=file;
-    selectedType="zip";
-
-    document.getElementById("zipStatus").textContent=
-        "Selected ZIP: "+file.name+" | Ready for upload.";
-
-    document.getElementById("buildStatus").textContent=
-        "ZIP selected: "+file.name;
+ document.getElementById("buildStatus").textContent=
+ "Ready to build: "+file.name;
 }
 
 function saveSettings(){
-    const settings={
-        appName:document.getElementById("appName").value.trim(),
-        packageName:document.getElementById("packageName").value.trim(),
-        versionName:document.getElementById("versionName").value.trim()
-    };
+ const settings={
+  appName:document.getElementById("appName").value.trim(),
+  packageName:document.getElementById("packageName").value.trim(),
+  versionName:document.getElementById("versionName").value.trim()
+ };
 
-    if(!settings.appName || !settings.packageName || !settings.versionName){
-        alert("Please fill all settings.");
-        return;
-    }
+ if(!settings.appName || !settings.versionName ||
+ !/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/i.test(settings.packageName)){
+  alert("Enter valid App Name, Package Name and Version.");
+  return;
+ }
 
-    localStorage.setItem("ltSettings",JSON.stringify(settings));
-
-    document.getElementById("settingsStatus").textContent=
-        "Settings saved successfully.";
+ localStorage.setItem("ltSettings",JSON.stringify(settings));
+ document.getElementById("settingsStatus").textContent="Settings saved.";
 }
 
 function loadSettings(){
-    const data=localStorage.getItem("ltSettings");
-    if(!data)return;
-
-    const s=JSON.parse(data);
-    document.getElementById("appName").value=s.appName;
-    document.getElementById("packageName").value=s.packageName;
-    document.getElementById("versionName").value=s.versionName;
+ try{
+  const s=JSON.parse(localStorage.getItem("ltSettings")||"null");
+  if(!s)return;
+  document.getElementById("appName").value=s.appName;
+  document.getElementById("packageName").value=s.packageName;
+  document.getElementById("versionName").value=s.versionName;
+ }catch(e){}
 }
 
 function previewIcon(){
-    const file=document.getElementById("iconFile").files[0];
-
-    if(!file){
-        alert("Please select an icon.");
-        return;
-    }
-
-    document.getElementById("iconPreview").src=
-        URL.createObjectURL(file);
-
-    document.getElementById("iconPreview").style.display="block";
-
-    document.getElementById("iconStatus").textContent=
-        "Icon preview ready. Not yet applied to APK.";
+ const file=document.getElementById("iconFile").files[0];
+ if(!file){alert("Select an icon first.");return;}
+ document.getElementById("iconPreview").src=URL.createObjectURL(file);
+ document.getElementById("iconPreview").style.display="block";
+ document.getElementById("iconStatus").textContent="Icon preview ready.";
 }
 
-function getBase64(file){
-    return new Promise((resolve,reject)=>{
-        const reader=new FileReader();
-
-        reader.onload=()=>{
-            resolve(reader.result.split(",")[1]);
-        };
-
-        reader.onerror=reject;
-        reader.readAsDataURL(file);
-    });
+async function fileToBase64(file){
+ return new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onload=()=>resolve(reader.result.split(",")[1]);
+  reader.onerror=reject;
+  reader.readAsDataURL(file);
+ });
 }
 
 async function startBuild(){
-    if(!selectedFile || !selectedType){
-        alert("Please select an HTML or ZIP file first.");
-        return;
-    }
+ if(!selectedFile || !selectedType){
+  alert("Please select HTML or ZIP first.");return;
+ }
 
-    const button=document.getElementById("buildButton");
-    const status=document.getElementById("buildStatus");
+ const button=document.getElementById("buildButton");
+ const status=document.getElementById("buildStatus");
+ const downloadButton=document.getElementById("downloadButton");
 
-    try{
-        button.disabled=true;
-        status.textContent="Preparing your file...";
+ try{
+  button.disabled=true;
+  downloadButton.disabled=true;
+  runId="";
+  downloadUrl="";
 
-        const settings=JSON.parse(
-            localStorage.getItem("ltSettings") ||
-            '{"appName":"LT Media Player","packageName":"com.lt.mediaplayer","versionName":"1.0"}'
-        );
+  status.textContent="Preparing website...";
 
-        const content=await getBase64(selectedFile);
+  const settings=JSON.parse(localStorage.getItem("ltSettings")||
+  '{"appName":"My Website App","packageName":"com.example.myapp","versionName":"1.0"}');
 
-        status.textContent="Sending file to build server...";
+  const content=await fileToBase64(selectedFile);
 
-        const response=await fetch("/.netlify/functions/build",{
-            method:"POST",
-            headers:{"Content-Type":"application/json"},
-            body:JSON.stringify({
-                type:selectedType,
-                filename:selectedFile.name,
-                content:content,
-                appName:settings.appName,
-                packageName:settings.packageName,
-                versionName:settings.versionName
-            })
-        });
+  status.textContent="Sending website to GitHub...";
 
-        const result=await response.json();
+  const response=await fetch("/.netlify/functions/build",{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({
+    type:selectedType,
+    filename:selectedFile.name,
+    content,
+    appName:settings.appName,
+    packageName:settings.packageName,
+    versionName:settings.versionName
+   })
+  });
 
-        if(!response.ok){
-            throw new Error(result.error || "Build request failed.");
-        }
+  const result=await response.json();
 
-        runId=result.run_id || "";
+  if(!response.ok)throw new Error(result.error||"Build failed.");
 
-        status.textContent=
-            result.message || "Build request submitted successfully.";
+  runId=result.run_id||"";
 
-        document.getElementById("downloadButton").disabled=!runId;
+  if(!runId)throw new Error("Build started, but Run ID was not returned.");
 
-    }catch(error){
-        status.textContent="Error: "+error.message;
-    }finally{
-        button.disabled=false;
-    }
+  status.textContent="Build started successfully. Run ID: "+runId+
+  ". Wait for GitHub Actions to finish.";
+
+  document.getElementById("downloadStatus").textContent=
+  "Build running. APK download will be available after completion.";
+
+ }catch(error){
+  status.textContent="Error: "+error.message;
+ }finally{
+  button.disabled=false;
+ }
 }
 
 function downloadAPK(){
-    if(!runId){
-        alert("Build request is not available yet.");
-        return;
-    }
-
-    alert("APK download integration will be connected in the next step.");
+ if(!downloadUrl){
+  alert("APK download is not connected yet. Build completion and artifact retrieval must be added.");
+  return;
+ }
+ window.location.href=downloadUrl;
 }
 
 loadSettings();
-</script>
-
-</body>
+</script></body>
 </html>
