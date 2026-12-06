@@ -1,79 +1,109 @@
-name: LT APK Builder
+<!DOCTYPE html><html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LT APK Builder</title><style>
+* {
+    box-sizing: border-box;
+}
 
-'on':
-  workflow_dispatch:
-    inputs:
-      content_type:
-        description: Choose HTML or ZIP
-        required: true
-        type: choice
-        options:
-          - html
-          - zip
+body {
+    margin: 0;
+    padding: 15px;
+    font-family: Arial, sans-serif;
+    background: #101827;
+    color: white;
+}
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
+.container {
+    max-width: 600px;
+    margin: auto;
+}
 
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+.header {
+    text-align: center;
+    padding: 20px 10px;
+}
 
-      - name: Set up Java
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
+.header h1 {
+    color: #38bdf8;
+    margin-bottom: 8px;
+}
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
+.header p {
+    color: #cbd5e1;
+    font-size: 14px;
+}
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
+.card {
+    background: #1e293b;
+    padding: 18px;
+    border-radius: 14px;
+    margin-bottom: 16px;
+    border: 1px solid #334155;
+}
 
-      - name: Check project files
-        run: |
-          echo "Checking Android project..."
-          test -f settings.gradle
-          test -f app/build.gradle
-          test -f app/src/main/AndroidManifest.xml
-          test -f app/src/main/assets/index.html
-          echo "Project files found."
+.card h2 {
+    font-size: 18px;
+    margin-top: 0;
+    color: #38bdf8;
+}
 
-      - name: Prepare ZIP website
-        if: ${{ inputs.content_type == 'zip' }}
-        run: |
-          test -f app/src/main/assets/site.zip
-          unzip -o app/src/main/assets/site.zip -d app/src/main/assets/
-          test -f app/src/main/assets/index.html
-          echo "ZIP website extracted."
+.option {
+    display: block;
+    width: 100%;
+    padding: 15px;
+    margin: 10px 0;
+    border: 0;
+    border-radius: 9px;
+    background: #2563eb;
+    color: white;
+    font-size: 16px;
+    font-weight: bold;
+    text-align: left;
+}
 
-      - name: Check HTML website
-        run: |
-          test -f app/src/main/assets/index.html
-          echo "HTML website found."
+.option:active {
+    background: #1d4ed8;
+}
 
-      - name: Build APK
-        run: gradle :app:assembleDebug --stacktrace
+input, select {
+    width: 100%;
+    padding: 13px;
+    margin: 8px 0 15px;
+    border: 1px solid #475569;
+    border-radius: 8px;
+    background: #0f172a;
+    color: white;
+    font-size: 15px;
+}
 
-      - name: Verify APK
-        run: |
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-          test -f "$APK"
-          echo "APK successfully generated."
+label {
+    display: block;
+    color: #e2e8f0;
+    margin-top: 10px;
+    font-size: 14px;
+}
 
-      - name: Verify HTML inside APK
-        run: |
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-          unzip -p "$APK" assets/index.html > /tmp/packed-index.html
-          test -s /tmp/packed-index.html
-          echo "SUCCESS: HTML is inside APK."
+.footer {
+    text-align: center;
+    color: #94a3b8;
+    font-size: 12px;
+    padding: 15px;
+}
+</style></head><body>
+<div class="container"><div class="header">
+    <h1>LT APK Builder</h1>
+    <p>Create your Android APK easily</p>
+</div><div class="card">
+    <h2>Choose Your Option</h2><button class="option">1. HTML to APK</button>
+<button class="option">2. ZIP Website to APK</button>
+<button class="option">3. Change App Name</button>
+<button class="option">4. Upload App Icon</button>
+<button class="option">5. Download APK</button>
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: LT-APK-Builder
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+</div><div class="footer">
+    LT APK Builder | Version 1.0
+</div></div>
+</body>
+</html>
