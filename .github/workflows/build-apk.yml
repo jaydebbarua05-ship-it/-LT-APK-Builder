@@ -31,6 +31,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Generate Gradle Wrapper
+        run: gradle wrapper --gradle-version 8.9
+
       - name: Prepare website files
         shell: bash
         run: |
@@ -61,6 +64,7 @@ jobs:
 
             rm -f app/src/main/assets/site.zip
           fi
+
           if [ ! -f app/src/main/assets/index.html ]; then
             echo "index.html not found."
             exit 1
