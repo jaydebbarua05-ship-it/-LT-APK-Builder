@@ -1,3 +1,5 @@
+name: LT APK Builder
+
 on:
   workflow_dispatch:
     inputs:
@@ -9,6 +11,9 @@ on:
         options:
           - html
           - zip
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -30,13 +35,13 @@ jobs:
           gradle-version: '8.9'
 
       - name: Prepare HTML Website
-        if: ${{ github.event_name == 'push' || inputs.content_type == 'html' }}
+        if: ${{ inputs.content_type == 'html' }}
         run: |
           test -f app/src/main/assets/index.html
           echo "HTML website found successfully."
 
       - name: Prepare ZIP Website
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.content_type == 'zip' }}
+        if: ${{ inputs.content_type == 'zip' }}
         run: |
           ZIP_FILE="app/src/main/assets/site.zip"
           ASSET_DIR="app/src/main/assets"
