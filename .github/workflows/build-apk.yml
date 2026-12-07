@@ -1,5 +1,6 @@
 
 name: LT APK Builder PRO
+
 on:
   workflow_dispatch:
     inputs:
@@ -36,6 +37,12 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Check website file
+        run: |
+          echo "Checking uploaded website..."
+          ls -la build-input
+          test -f build-input/website.html -o -f build-input/website.zip
 
       - name: Prepare website assets
         env:
@@ -85,9 +92,8 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
           accept-android-sdk-licenses: true
           log-accepted-android-sdk-licenses: false
