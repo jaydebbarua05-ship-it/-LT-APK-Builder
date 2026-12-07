@@ -1,3 +1,4 @@
+
 name: LT APK Builder PRO
 
 on:
@@ -7,7 +8,9 @@ on:
         description: Website file type
         required: true
         type: choice
-        options: [html, zip]
+        options:
+          - html
+          - zip
       app_name:
         description: Android app name
         required: true
@@ -27,6 +30,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -36,64 +40,63 @@ jobs:
           CONTENT_TYPE: ${{ inputs.content_type }}
         run: |
           mkdir -p app/src/main/assets/www
+
           if [ "$CONTENT_TYPE" = "html" ]; then
             cp build-input/website.html app/src/main/assets/www/index.html
           else
             python3 - <<'PY'
-            import zipfile, pathlib, shutil
+            import zipfile
+            import pathlib
+
             zpath = pathlib.Path("build-input/website.zip")
             dest = pathlib.Path("app/src/main/assets/www")
+
             with zipfile.ZipFile(zpath) as z:
                 files = [n for n in z.namelist() if not n.endswith("/")]
-                # If ZIP contains one top-level folder, strip that folder.
                 prefixes = {n.split("/")[0] for n in files}
                 strip = len(prefixes) == 1 and all("/" in n for n in files)
                 prefix = next(iter(prefixes)) + "/" if strip else ""
+
                 for name in files:
                     if name.startswith(prefix):
                         target = dest / name[len(prefix):]
                         target.parent.mkdir(parents=True, exist_ok=True)
                         target.write_bytes(z.read(name))
+
             if not (dest / "index.html").exists():
-                raise SystemExit("ZIP must contain index.html at its root or inside one top-level folder.")
+                raise SystemExit("ZIP must contain index.html")
             PY
           fi
 
-      - name: Apply app settings
+      - name: Apply app name
         env:
           APP_NAME: ${{ inputs.app_name }}
-          PACKAGE_NAME: ${{ inputs.package_name }}
-          VERSION_NAME: ${{ inputs.version_name }}
         run: |
           python3 - <<'PY'
-          import os, pathlib, re
-          app = pathlib.Path("app/build.gradle")
-          if not app.exists():
-              app = pathlib.Path("app/build.gradle.kts")
-          if not app.exists():
-              raise SystemExit("Android template missing: app/build.gradle or app/build.gradle.kts")
-          p = app.read_text()
-          pkg = os.environ["PACKAGE_NAME"]
-          if app.suffix == ".kts":
-              p = re.sub(r'applicationId\s*=\s*"[^"]+"', f'applicationId = "{pkg}"', p)
-              p = re.sub(r'namespace\s*=\s*"[^"]+"', f'namespace = "{pkg}"', p)
-              p = re.sub(r'versionName\s*=\s*"[^"]+"', f'versionName = "{os.environ["VERSION_NAME"]}"', p)
+          import os
+          import pathlib
+          import xml.etree.ElementTree as ET
+
+          path = pathlib.Path("app/src/main/res/values/strings.xml")
+          path.parent.mkdir(parents=True, exist_ok=True)
+
+          if path.exists():
+              root = ET.parse(path).getroot()
           else:
-              p = re.sub(r'applicationId\s+["\'][^"\']+["\']', f'applicationId "{pkg}"', p)
-              p = re.sub(r'namespace\s+["\'][^"\']+["\']', f'namespace "{pkg}"', p)
-              p = re.sub(r'versionName\s+["\'][^"\']+["\']', f'versionName "{os.environ["VERSION_NAME"]}"', p)
-          app.write_text(p)
-          strings = pathlib.Path("app/src/main/res/values/strings.xml")
-          strings.parent.mkdir(parents=True, exist_ok=True)
-          if strings.exists():
-              s = strings.read_text()
-              if re.search(r'<string name="app_name">.*?</string>', s, re.S):
-                  s = re.sub(r'<string name="app_name">.*?</string>', '<string name="app_name">'+os.environ["APP_NAME"]+'</string>', s, flags=re.S)
-              else:
-                  s = s.replace("</resources>", '<string name="app_name">'+os.environ["APP_NAME"]+'</string></resources>')
-              strings.write_text(s)
-          else:
-              strings.write_text('<?xml version="1.0" encoding="utf-8"?><resources><string name="app_name">'+os.environ["APP_NAME"]+'</string></resources>')
+              root = ET.Element("resources")
+
+          item = root.find("string[@name='app_name']")
+
+          if item is None:
+              item = ET.SubElement(root, "string", {"name": "app_name"})
+
+          item.text = os.environ["APP_NAME"]
+
+          ET.ElementTree(root).write(
+              path,
+              encoding="utf-8",
+              xml_declaration=True
+          )
           PY
 
       - name: Set up Java
@@ -105,15 +108,38 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Build debug APK
+      - name: Build APK
+        env:
+          PACKAGE_NAME: ${{ inputs.package_name }}
+          VERSION_NAME: ${{ inputs.version_name }}
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon assembleDebug
+
+          ./gradlew --no-daemon assembleDebug \
+            -PAPP_PACKAGE="$PACKAGE_NAME" \
+            -PAPP_VERSION="$VERSION_NAME"
+
+      - name: Rename APK
+        env:
+          APP_NAME: ${{ inputs.app_name }}
+          VERSION_NAME: ${{ inputs.version_name }}
+        run: |
+          APK=$(find app/build/outputs/apk/debug -name "*.apk" -type f | head -n 1)
+
+          if [ -z "$APK" ]; then
+            echo "APK file not found"
+            exit 1
+          fi
+
+          SAFE_NAME=$(echo "$APP_NAME" | tr -cd 'A-Za-z0-9_-')
+          SAFE_VERSION=$(echo "$VERSION_NAME" | tr -cd 'A-Za-z0-9._-')
+
+          mv "$APK" "app/build/outputs/apk/debug/${SAFE_NAME}-${SAFE_VERSION}.apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: LT-APK-${{ inputs.app_name }}
+          name: LT-APK-${{ github.run_number }}
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
