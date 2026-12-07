@@ -43,29 +43,46 @@ jobs:
 
           if [ "$CONTENT_TYPE" = "html" ]; then
             cp build-input/website.html app/src/main/assets/www/index.html
-          else
+          elif [ "$CONTENT_TYPE" = "zip" ]; then
             python3 - <<'PY'
-            import zipfile
-            import pathlib
+import pathlib
+import zipfile
 
-            zpath = pathlib.Path("build-input/website.zip")
-            dest = pathlib.Path("app/src/main/assets/www")
+zip_path = pathlib.Path("build-input/website.zip")
+dest = pathlib.Path("app/src/main/assets/www").resolve()
 
-            with zipfile.ZipFile(zpath) as z:
-                files = [n for n in z.namelist() if not n.endswith("/")]
-                prefixes = {n.split("/")[0] for n in files}
-                strip = len(prefixes) == 1 and all("/" in n for n in files)
-                prefix = next(iter(prefixes)) + "/" if strip else ""
+if not zip_path.exists():
+    raise SystemExit("Website ZIP file not found")
 
-                for name in files:
-                    if name.startswith(prefix):
-                        target = dest / name[len(prefix):]
-                        target.parent.mkdir(parents=True, exist_ok=True)
-                        target.write_bytes(z.read(name))
+with zipfile.ZipFile(zip_path) as z:
+    files = [n for n in z.namelist() if not n.endswith("/")]
+    prefixes = {n.split("/")[0] for n in files}
+    strip = len(prefixes) == 1 and all("/" in n for n in files)
+    prefix = next(iter(prefixes)) + "/" if strip else ""
 
-            if not (dest / "index.html").exists():
-                raise SystemExit("ZIP must contain index.html")
-            PY
+    for name in files:
+        if not name.startswith(prefix):
+            continue
+
+        relative = pathlib.PurePosixPath(name[len(prefix):])
+
+        if relative.is_absolute() or ".." in relative.parts:
+            raise SystemExit("Unsafe path found in ZIP")
+
+        target = (dest / pathlib.Path(*relative.parts)).resolve()
+
+        if dest not in target.parents and target != dest:
+            raise SystemExit("Unsafe ZIP file path")
+
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(z.read(name))
+
+if not (dest / "index.html").exists():
+    raise SystemExit("ZIP must contain index.html")
+PY
+          else
+            echo "Invalid website file type"
+            exit 1
           fi
 
       - name: Apply app name
@@ -73,31 +90,31 @@ jobs:
           APP_NAME: ${{ inputs.app_name }}
         run: |
           python3 - <<'PY'
-          import os
-          import pathlib
-          import xml.etree.ElementTree as ET
+import os
+import pathlib
+import xml.etree.ElementTree as ET
 
-          path = pathlib.Path("app/src/main/res/values/strings.xml")
-          path.parent.mkdir(parents=True, exist_ok=True)
+path = pathlib.Path("app/src/main/res/values/strings.xml")
+path.parent.mkdir(parents=True, exist_ok=True)
 
-          if path.exists():
-              root = ET.parse(path).getroot()
-          else:
-              root = ET.Element("resources")
+if path.exists():
+    root = ET.parse(path).getroot()
+else:
+    root = ET.Element("resources")
 
-          item = root.find("string[@name='app_name']")
+item = root.find("string[@name='app_name']")
 
-          if item is None:
-              item = ET.SubElement(root, "string", {"name": "app_name"})
+if item is None:
+    item = ET.SubElement(root, "string", {"name": "app_name"})
 
-          item.text = os.environ["APP_NAME"]
+item.text = os.environ["APP_NAME"]
 
-          ET.ElementTree(root).write(
-              path,
-              encoding="utf-8",
-              xml_declaration=True
-          )
-          PY
+ET.ElementTree(root).write(
+    path,
+    encoding="utf-8",
+    xml_declaration=True
+)
+PY
 
       - name: Set up Java
         uses: actions/setup-java@v4
