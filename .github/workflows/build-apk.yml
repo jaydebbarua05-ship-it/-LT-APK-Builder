@@ -1,6 +1,5 @@
 
 name: LT APK Builder PRO
-
 on:
   workflow_dispatch:
     inputs:
@@ -86,15 +85,14 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-
-accept-android-sdk-licenses: true
+          accept-android-sdk-licenses: true
           log-accepted-android-sdk-licenses: false
-          
-         packages: platform-tools
-      
+          packages: platform-tools
+
       - name: Build APK
         env:
           PACKAGE_NAME: ${{ inputs.package_name }}
