@@ -1,3 +1,4 @@
+
 name: LT APK Builder PRO
 
 on:
@@ -43,7 +44,6 @@ jobs:
 
           if [ "$CONTENT_TYPE" = "html" ]; then
             cp build-input/website.html app/src/main/assets/www/index.html
-
           elif [ "$CONTENT_TYPE" = "zip" ]; then
             python3 -c '
 import pathlib, zipfile
@@ -124,7 +124,6 @@ ET.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
           VERSION_NAME: ${{ inputs.version_name }}
         run: |
           chmod +x ./gradlew
-
           ./gradlew --no-daemon assembleDebug \
             -PAPP_PACKAGE="$PACKAGE_NAME" \
             -PAPP_VERSION="$VERSION_NAME"
@@ -134,6 +133,7 @@ ET.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
           APP_NAME: ${{ inputs.app_name }}
           VERSION_NAME: ${{ inputs.version_name }}
         run: |
+          set -e
           APK=$(find app/build/outputs/apk/debug -name "*.apk" -type f | head -n 1)
 
           if [ -z "$APK" ]; then
