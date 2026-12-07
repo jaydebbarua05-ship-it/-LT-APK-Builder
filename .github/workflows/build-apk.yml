@@ -39,22 +39,23 @@ jobs:
         env:
           CONTENT_TYPE: ${{ inputs.content_type }}
         run: |
+          set -e
           mkdir -p app/src/main/assets/www
 
           if [ "$CONTENT_TYPE" = "html" ]; then
             cp build-input/website.html app/src/main/assets/www/index.html
-          elif [ "$CONTENT_TYPE" = "zip" ]; then
-            python3 - <<'PY'
-import pathlib
-import zipfile
 
-zip_path = pathlib.Path("build-input/website.zip")
+          elif [ "$CONTENT_TYPE" = "zip" ]; then
+            python3 -c '
+import pathlib, zipfile
+
+archive = pathlib.Path("build-input/website.zip")
 dest = pathlib.Path("app/src/main/assets/www").resolve()
 
-if not zip_path.exists():
+if not archive.exists():
     raise SystemExit("Website ZIP file not found")
 
-with zipfile.ZipFile(zip_path) as z:
+with zipfile.ZipFile(archive) as z:
     files = [n for n in z.namelist() if not n.endswith("/")]
     prefixes = {n.split("/")[0] for n in files}
     strip = len(prefixes) == 1 and all("/" in n for n in files)
@@ -67,19 +68,19 @@ with zipfile.ZipFile(zip_path) as z:
         relative = pathlib.PurePosixPath(name[len(prefix):])
 
         if relative.is_absolute() or ".." in relative.parts:
-            raise SystemExit("Unsafe path found in ZIP")
+            raise SystemExit("Unsafe ZIP path")
 
         target = (dest / pathlib.Path(*relative.parts)).resolve()
 
-        if dest not in target.parents and target != dest:
-            raise SystemExit("Unsafe ZIP file path")
+        if dest not in target.parents:
+            raise SystemExit("Unsafe ZIP path")
 
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(z.read(name))
 
 if not (dest / "index.html").exists():
     raise SystemExit("ZIP must contain index.html")
-PY
+'
           else
             echo "Invalid website file type"
             exit 1
@@ -89,10 +90,8 @@ PY
         env:
           APP_NAME: ${{ inputs.app_name }}
         run: |
-          python3 - <<'PY'
-import os
-import pathlib
-import xml.etree.ElementTree as ET
+          python3 -c '
+import os, pathlib, xml.etree.ElementTree as ET
 
 path = pathlib.Path("app/src/main/res/values/strings.xml")
 path.parent.mkdir(parents=True, exist_ok=True)
@@ -102,19 +101,14 @@ if path.exists():
 else:
     root = ET.Element("resources")
 
-item = root.find("string[@name='app_name']")
+item = root.find("string[@name=\"app_name\"]")
 
 if item is None:
     item = ET.SubElement(root, "string", {"name": "app_name"})
 
 item.text = os.environ["APP_NAME"]
-
-ET.ElementTree(root).write(
-    path,
-    encoding="utf-8",
-    xml_declaration=True
-)
-PY
+ET.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
+'
 
       - name: Set up Java
         uses: actions/setup-java@v4
