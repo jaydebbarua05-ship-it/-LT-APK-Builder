@@ -1,3 +1,4 @@
+
 name: LT APK Builder PRO
 
 on:
@@ -10,14 +11,17 @@ on:
         options:
           - html
           - zip
+
       app_name:
         description: Android app name
         required: true
         type: string
+
       package_name:
         description: Android package name
         required: true
         type: string
+
       version_name:
         description: App version
         required: true
@@ -37,12 +41,14 @@ jobs:
       - name: Prepare website assets
         env:
           CONTENT_TYPE: ${{ inputs.content_type }}
+        shell: bash
         run: |
           set -e
           mkdir -p app/src/main/assets/www
 
           if [ "$CONTENT_TYPE" = "html" ]; then
             cp build-input/website.html app/src/main/assets/www/index.html
+
           elif [ "$CONTENT_TYPE" = "zip" ]; then
             mkdir -p temp-website
             unzip -q build-input/website.zip -d temp-website
@@ -51,10 +57,12 @@ jobs:
               cp -a temp-website/. app/src/main/assets/www/
             else
               TOP_DIR=$(find temp-website -mindepth 1 -maxdepth 1 -type d | head -n 1)
+
               if [ -z "$TOP_DIR" ] || [ ! -f "$TOP_DIR/index.html" ]; then
                 echo "ZIP must contain index.html"
                 exit 1
               fi
+
               cp -a "$TOP_DIR"/. app/src/main/assets/www/
             fi
           else
@@ -65,15 +73,12 @@ jobs:
           test -f app/src/main/assets/www/index.html
 
       - name: Apply app name
-  env:
-    APP_NAME: ${{ inputs.app_name }}
-  run: |
-    mkdir -p app/src/main/res/values
-    cat > app/src/main/res/values/strings.xml <<EOF
-    <resources>
-        <string name="app_name">$APP_NAME</string>
-    </resources>
-    EOF
+        env:
+          APP_NAME: ${{ inputs.app_name }}
+        shell: bash
+        run: |
+          mkdir -p app/src/main/res/values
+          printf '<resources>\n    <string name="app_name">%s</string>\n</resources>\n' "$APP_NAME" > app/src/main/res/values/strings.xml
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -88,6 +93,7 @@ jobs:
         env:
           PACKAGE_NAME: ${{ inputs.package_name }}
           VERSION_NAME: ${{ inputs.version_name }}
+        shell: bash
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon assembleDebug \
@@ -98,8 +104,10 @@ jobs:
         env:
           APP_NAME: ${{ inputs.app_name }}
           VERSION_NAME: ${{ inputs.version_name }}
+        shell: bash
         run: |
           set -e
+
           APK=$(find app/build/outputs/apk/debug -name "*.apk" -type f | head -n 1)
 
           if [ -z "$APK" ]; then
