@@ -1,34 +1,25 @@
-
-name: LT APK Builder
+name: LT APK Builder PRO
 
 on:
   workflow_dispatch:
     inputs:
       content_type:
-        description: Choose website file type
+        description: Website file type
         required: true
         type: choice
-        options:
-          - html
-          - zip
-
+        options: [html, zip]
       app_name:
-        description: Android App Name
-        required: false
+        description: Android app name
+        required: true
         type: string
-        default: LT APK App
-
       package_name:
-        description: Android Package Name
-        required: false
+        description: Android package name
+        required: true
         type: string
-        default: com.lt.apkbuilder.app
-
       version_name:
-        description: App Version
-        required: false
+        description: App version
+        required: true
         type: string
-        default: "1.0"
 
 permissions:
   contents: read
@@ -36,10 +27,74 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Prepare website assets
+        env:
+          CONTENT_TYPE: ${{ inputs.content_type }}
+        run: |
+          mkdir -p app/src/main/assets/www
+          if [ "$CONTENT_TYPE" = "html" ]; then
+            cp build-input/website.html app/src/main/assets/www/index.html
+          else
+            python3 - <<'PY'
+            import zipfile, pathlib, shutil
+            zpath = pathlib.Path("build-input/website.zip")
+            dest = pathlib.Path("app/src/main/assets/www")
+            with zipfile.ZipFile(zpath) as z:
+                files = [n for n in z.namelist() if not n.endswith("/")]
+                # If ZIP contains one top-level folder, strip that folder.
+                prefixes = {n.split("/")[0] for n in files}
+                strip = len(prefixes) == 1 and all("/" in n for n in files)
+                prefix = next(iter(prefixes)) + "/" if strip else ""
+                for name in files:
+                    if name.startswith(prefix):
+                        target = dest / name[len(prefix):]
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        target.write_bytes(z.read(name))
+            if not (dest / "index.html").exists():
+                raise SystemExit("ZIP must contain index.html at its root or inside one top-level folder.")
+            PY
+          fi
+
+      - name: Apply app settings
+        env:
+          APP_NAME: ${{ inputs.app_name }}
+          PACKAGE_NAME: ${{ inputs.package_name }}
+          VERSION_NAME: ${{ inputs.version_name }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re
+          app = pathlib.Path("app/build.gradle")
+          if not app.exists():
+              app = pathlib.Path("app/build.gradle.kts")
+          if not app.exists():
+              raise SystemExit("Android template missing: app/build.gradle or app/build.gradle.kts")
+          p = app.read_text()
+          pkg = os.environ["PACKAGE_NAME"]
+          if app.suffix == ".kts":
+              p = re.sub(r'applicationId\s*=\s*"[^"]+"', f'applicationId = "{pkg}"', p)
+              p = re.sub(r'namespace\s*=\s*"[^"]+"', f'namespace = "{pkg}"', p)
+              p = re.sub(r'versionName\s*=\s*"[^"]+"', f'versionName = "{os.environ["VERSION_NAME"]}"', p)
+          else:
+              p = re.sub(r'applicationId\s+["\'][^"\']+["\']', f'applicationId "{pkg}"', p)
+              p = re.sub(r'namespace\s+["\'][^"\']+["\']', f'namespace "{pkg}"', p)
+              p = re.sub(r'versionName\s+["\'][^"\']+["\']', f'versionName "{os.environ["VERSION_NAME"]}"', p)
+          app.write_text(p)
+          strings = pathlib.Path("app/src/main/res/values/strings.xml")
+          strings.parent.mkdir(parents=True, exist_ok=True)
+          if strings.exists():
+              s = strings.read_text()
+              if re.search(r'<string name="app_name">.*?</string>', s, re.S):
+                  s = re.sub(r'<string name="app_name">.*?</string>', '<string name="app_name">'+os.environ["APP_NAME"]+'</string>', s, flags=re.S)
+              else:
+                  s = s.replace("</resources>", '<string name="app_name">'+os.environ["APP_NAME"]+'</string></resources>')
+              strings.write_text(s)
+          else:
+              strings.write_text('<?xml version="1.0" encoding="utf-8"?><resources><string name="app_name">'+os.environ["APP_NAME"]+'</string></resources>')
+          PY
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -47,120 +102,18 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
-      - name: Prepare website files
-        shell: bash
-        env:
-          CONTENT_TYPE: ${{ inputs.content_type }}
+      - name: Build debug APK
         run: |
-          mkdir -p app/src/main/assets
-
-          if [ "$CONTENT_TYPE" = "zip" ]; then
-            if [ ! -f app/src/main/assets/site.zip ]; then
-              echo "ZIP file not found."
-              exit 1
-            fi
-
-            mkdir -p /tmp/website
-            unzip -o app/src/main/assets/site.zip -d /tmp/website
-
-            if [ -f /tmp/website/index.html ]; then
-              cp -r /tmp/website/. app/src/main/assets/
-            else
-              FOUND_INDEX=$(find /tmp/website -name index.html -print -quit)
-
-              if [ -z "$FOUND_INDEX" ]; then
-                echo "ZIP must contain index.html."
-                exit 1
-              fi
-
-              WEBSITE_DIR=$(dirname "$FOUND_INDEX")
-              cp -r "$WEBSITE_DIR"/. app/src/main/assets/
-            fi
-
-            rm -f app/src/main/assets/site.zip
-          fi
-
-          if [ ! -f app/src/main/assets/index.html ]; then
-            echo "index.html not found."
-            exit 1
-          fi
-
-      - name: Apply App Name
-        env:
-          APP_NAME: ${{ inputs.app_name }}
-        run: |
-          python3 - <<'PY'
-          import os
-          import re
-          from xml.sax.saxutils import quoteattr
-
-          path = "app/src/main/AndroidManifest.xml"
-
-          with open(path, "r", encoding="utf-8") as f:
-              content = f.read()
-
-          name = os.environ.get("APP_NAME", "LT APK App").strip()
-          if not name:
-              name = "LT APK App"
-
-          updated, count = re.subn(
-              r'android:label="[^"]*"',
-              "android:label=" + quoteattr(name),
-              content,
-              count=1
-          )
-
-          if count == 0:
-              raise SystemExit("Could not find android:label in Manifest.")
-
-          with open(path, "w", encoding="utf-8") as f:
-              f.write(updated)
-          PY
-
-      - name: Validate App Settings
-        env:
-          APP_PACKAGE: ${{ inputs.package_name }}
-          APP_VERSION: ${{ inputs.version_name }}
-        run: |
-          if ! [[ "$APP_PACKAGE" =~ ^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$ ]]; then
-            echo "Invalid package name."
-            exit 1
-          fi
-
-          if [ -z "$APP_VERSION" ]; then
-            echo "Version name is missing."
-            exit 1
-          fi
-
-      - name: Build APK
-        env:
-          APP_PACKAGE: ${{ inputs.package_name }}
-          APP_VERSION: ${{ inputs.version_name }}
-        run: |
-          gradle assembleDebug --no-daemon \
-            -PAPP_PACKAGE="$APP_PACKAGE" \
-            -PAPP_VERSION="$APP_VERSION"
-
-      - name: Verify APK
-        run: |
-          APK="app/build/outputs/apk/debug/app-debug.apk"
-
-          if [ ! -f "$APK" ]; then
-            echo "APK file was not created."
-            exit 1
-          fi
-
-          ls -lh "$APK"
+          chmod +x ./gradlew
+          ./gradlew --no-daemon assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: LT-APK-Builder-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: LT-APK-${{ inputs.app_name }}
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7
