@@ -45,69 +45,31 @@ jobs:
           if [ "$CONTENT_TYPE" = "html" ]; then
             cp build-input/website.html app/src/main/assets/www/index.html
           elif [ "$CONTENT_TYPE" = "zip" ]; then
-            python3 -c '
-import pathlib, zipfile
+            mkdir -p temp-website
+            unzip -q build-input/website.zip -d temp-website
 
-archive = pathlib.Path("build-input/website.zip")
-dest = pathlib.Path("app/src/main/assets/www").resolve()
-
-if not archive.exists():
-    raise SystemExit("Website ZIP file not found")
-
-with zipfile.ZipFile(archive) as z:
-    files = [n for n in z.namelist() if not n.endswith("/")]
-    prefixes = {n.split("/")[0] for n in files}
-    strip = len(prefixes) == 1 and all("/" in n for n in files)
-    prefix = next(iter(prefixes)) + "/" if strip else ""
-
-    for name in files:
-        if not name.startswith(prefix):
-            continue
-
-        relative = pathlib.PurePosixPath(name[len(prefix):])
-
-        if relative.is_absolute() or ".." in relative.parts:
-            raise SystemExit("Unsafe ZIP path")
-
-        target = (dest / pathlib.Path(*relative.parts)).resolve()
-
-        if dest not in target.parents:
-            raise SystemExit("Unsafe ZIP path")
-
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(z.read(name))
-
-if not (dest / "index.html").exists():
-    raise SystemExit("ZIP must contain index.html")
-'
+            if [ -f temp-website/index.html ]; then
+              cp -a temp-website/. app/src/main/assets/www/
+            else
+              TOP_DIR=$(find temp-website -mindepth 1 -maxdepth 1 -type d | head -n 1)
+              if [ -z "$TOP_DIR" ] || [ ! -f "$TOP_DIR/index.html" ]; then
+                echo "ZIP must contain index.html"
+                exit 1
+              fi
+              cp -a "$TOP_DIR"/. app/src/main/assets/www/
+            fi
           else
             echo "Invalid website file type"
             exit 1
           fi
 
+          test -f app/src/main/assets/www/index.html
+
       - name: Apply app name
         env:
           APP_NAME: ${{ inputs.app_name }}
         run: |
-          python3 -c '
-import os, pathlib, xml.etree.ElementTree as ET
-
-path = pathlib.Path("app/src/main/res/values/strings.xml")
-path.parent.mkdir(parents=True, exist_ok=True)
-
-if path.exists():
-    root = ET.parse(path).getroot()
-else:
-    root = ET.Element("resources")
-
-item = root.find("string[@name=\"app_name\"]")
-
-if item is None:
-    item = ET.SubElement(root, "string", {"name": "app_name"})
-
-item.text = os.environ["APP_NAME"]
-ET.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
-'
+          sed -i "s|<string name=\"app_name\">.*</string>|<string name=\"app_name\">$APP_NAME</string>|" app/src/main/res/values/strings.xml
 
       - name: Set up Java
         uses: actions/setup-java@v4
