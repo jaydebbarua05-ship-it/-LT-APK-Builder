@@ -10,8 +10,7 @@
         android:label="LT APK Builder PRO"
         android:supportsRtl="true"
         android:hardwareAccelerated="true"
-        android:usesCleartextTraffic="true"
-        android:largeHeap="true"
+        android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
         <activity
@@ -26,7 +25,6 @@
             </intent-filter>
 
         </activity>
-
     </application>
 
 </manifest>
