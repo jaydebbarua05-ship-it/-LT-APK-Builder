@@ -5,6 +5,8 @@ const BRANCH = "main";
 const WORKFLOW = "build-apk.yml";
 const API = "https://api.github.com";
 
+const crypto = require("crypto");
+
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "Content-Type",
@@ -40,6 +42,52 @@ function validVersion(value) {
   return /^\d+(\.\d+){0,2}$/.test(value);
 }
 
+function cleanFileName(value) {
+  const name = String(value || "")
+    .split(/[\\/]/)
+    .pop()
+    .replace(/[^A-Za-z0-9._-]/g, "_")
+    .replace(/^\.+/, "")
+    .slice(0, 100);
+
+  if (!name || name === "." || name === "..") {
+    throw new Error("Invalid image filename.");
+  }
+
+  return name;
+}
+
+function githubContentUrl(path) {
+  const encoded = path
+    .split("/")
+    .map(encodeURIComponent)
+    .join("/");
+
+  return `${API}/repos/${OWNER}/${REPO}/contents/${encoded}`;
+}
+
+async function uploadToGitHub(path, bytes, headers, message) {
+  const upload = await fetch(githubContentUrl(path), {
+    method: "PUT",
+    headers: {
+      ...headers,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      message,
+      content: bytes.toString("base64"),
+      branch: BRANCH
+    })
+  });
+
+  if (!upload.ok) {
+    const detail = await upload.text();
+    throw new Error(
+      `GitHub upload failed (${upload.status}): ${detail.slice(0, 400)}`
+    );
+  }
+}
+
 exports.handler = async (event) => {
   if (event.httpMethod === "OPTIONS") {
     return {
@@ -65,7 +113,7 @@ exports.handler = async (event) => {
 
     const headers = ghHeaders(token);
 
-    // BUILD STATUS AND DOWNLOAD
+    // BUILD STATUS AND APK DOWNLOAD
     if (event.httpMethod === "GET") {
       const params = event.queryStringParameters || {};
 
@@ -194,7 +242,7 @@ exports.handler = async (event) => {
       });
     }
 
-    // WEBSITE UPLOAD
+    // READ WEBSITE UPLOAD
     const contentType =
       event.headers?.["content-type"] ||
       event.headers?.["Content-Type"];
@@ -208,6 +256,11 @@ exports.handler = async (event) => {
       event.body || "",
       event.isBase64Encoded ? "base64" : "utf8"
     );
+
+    // Keep the complete request within a conservative server limit.
+    if (rawBody.length > 5 * 1024 * 1024) {
+      throw new Error("Total upload must not exceed 5 MB.");
+    }
 
     const request = new Request("https://local.invalid", {
       method: "POST",
@@ -240,46 +293,45 @@ exports.handler = async (event) => {
       throw new Error("Invalid version.");
     }
 
-    let fileBytes;
-    let fileName;
+    // A unique directory prevents uploads from overwriting
+    // another build's website files.
+    const buildId = crypto.randomUUID().replace(/-/g, "");
+    const basePath = `build-input/${buildId}`;
 
-    if (type === "html" || type === "zip") {
+    let websiteBytes = null;
+    let websiteUrl = "";
+
+    // SINGLE HTML FILE
+    if (type === "html") {
       const file = form.get("website");
 
       if (!file || typeof file.arrayBuffer !== "function") {
         throw new Error("Website file missing.");
       }
 
-      if (file.size === 0 || file.size > 7 * 1024 * 1024) {
-        throw new Error("File must be between 1 byte and 7 MB.");
+      if (file.size === 0 || file.size > 5 * 1024 * 1024) {
+        throw new Error("HTML file must be between 1 byte and 5 MB.");
       }
 
-      fileName = file.name || "";
-
-      if (type === "html" && !/\.html?$/i.test(fileName)) {
+      if (!/\.html?$/i.test(file.name || "")) {
         throw new Error("Select an HTML file.");
       }
 
-      if (type === "zip" && !/\.zip$/i.test(fileName)) {
-        throw new Error("Select a ZIP file.");
-      }
+      websiteBytes = Buffer.from(await file.arrayBuffer());
 
-      fileBytes = Buffer.from(await file.arrayBuffer());
+      const html = websiteBytes.toString("utf8");
 
-      if (type === "html") {
-        const html = fileBytes.toString("utf8");
-
-        if (!/<html[\s>]/i.test(html) &&
-            !/<!doctype html/i.test(html)) {
-          throw new Error("Invalid HTML document.");
-        }
+      if (!/<html[\s>]/i.test(html) &&
+          !/<!doctype html/i.test(html)) {
+        throw new Error("Invalid HTML document.");
       }
     }
 
+    // HTML CODE
     if (type === "code") {
       const html = String(form.get("html_code") || "");
 
-      if (!html.trim() || html.length > 5 * 1024 * 1024) {
+      if (!html.trim() || Buffer.byteLength(html, "utf8") > 5 * 1024 * 1024) {
         throw new Error("HTML code is empty or too large.");
       }
 
@@ -288,12 +340,31 @@ exports.handler = async (event) => {
         throw new Error("Invalid HTML code.");
       }
 
-      fileBytes = Buffer.from(html, "utf8");
-      fileName = "website.html";
+      websiteBytes = Buffer.from(html, "utf8");
     }
 
+    // ZIP WEBSITE
+    if (type === "zip") {
+      const file = form.get("website");
+
+      if (!file || typeof file.arrayBuffer !== "function") {
+        throw new Error("ZIP website file missing.");
+      }
+
+      if (file.size === 0 || file.size > 5 * 1024 * 1024) {
+        throw new Error("ZIP file must be between 1 byte and 5 MB.");
+      }
+
+      if (!/\.zip$/i.test(file.name || "")) {
+        throw new Error("Select a ZIP file.");
+      }
+
+      websiteBytes = Buffer.from(await file.arrayBuffer());
+    }
+
+    // WEBSITE URL
     if (type === "url") {
-      const websiteUrl = String(form.get("website_url") || "").trim();
+      websiteUrl = String(form.get("website_url") || "").trim();
 
       let parsed;
 
@@ -311,51 +382,77 @@ exports.handler = async (event) => {
         throw new Error("URL credentials are not allowed.");
       }
 
-      return response(400, {
-        ok: false,
-        message: "URL packaging is not enabled yet. It needs a separate secure website download step in the GitHub workflow."
-      });
-    }
-
-    const path = type === "zip"
-      ? "build-input/website.zip"
-      : "build-input/website.html";
-
-    const old = await fetch(
-      `${API}/repos/${OWNER}/${REPO}/contents/${path}?ref=${BRANCH}`,
-      { headers }
-    );
-
-    let sha;
-
-    if (old.ok) {
-      sha = (await old.json()).sha;
-    } else if (old.status !== 404) {
-      throw new Error("Cannot check existing upload.");
-    }
-
-    const upload = await fetch(
-      `${API}/repos/${OWNER}/${REPO}/contents/${path}`,
-      {
-        method: "PUT",
-        headers: {
-          ...headers,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          message: "Upload website for APK build",
-          content: fileBytes.toString("base64"),
-          branch: BRANCH,
-          ...(sha ? { sha } : {})
-        })
+      if (websiteUrl.length > 2000) {
+        throw new Error("Website URL is too long.");
       }
-    );
-
-    if (!upload.ok) {
-      throw new Error("GitHub website upload failed.");
     }
 
+    // UPLOAD WEBSITE FILE
+    if (websiteBytes) {
+      const path = type === "zip"
+        ? `${basePath}/website.zip`
+        : `${basePath}/website.html`;
+
+      await uploadToGitHub(
+        path,
+        websiteBytes,
+        headers,
+        `Upload ${type} website for APK build`
+      );
+    }
+
+    // UPLOAD IMAGES
+    const images = form.getAll("images").filter(
+      file => file && typeof file.arrayBuffer === "function"
+    );
+
+    if (images.length > 10) {
+      throw new Error("Maximum 10 images are allowed.");
+    }
+
+    const usedNames = new Set();
+    let imageTotal = 0;
+
+    for (const image of images) {
+      if (!image.size || !image.type.startsWith("image/")) {
+        throw new Error("Invalid image file.");
+      }
+
+      imageTotal += image.size;
+
+      if (imageTotal > 5 * 1024 * 1024) {
+        throw new Error("Total image size must not exceed 5 MB.");
+      }
+
+      const fileName = cleanFileName(image.name);
+
+      if (usedNames.has(fileName.toLowerCase())) {
+        throw new Error("Two images have the same filename.");
+      }
+
+      usedNames.add(fileName.toLowerCase());
+
+      const imageBytes = Buffer.from(await image.arrayBuffer());
+
+      await uploadToGitHub(
+        `${basePath}/images/${fileName}`,
+        imageBytes,
+        headers,
+        `Upload image ${fileName} for APK build`
+      );
+    }
+
+    // START GITHUB ACTION
     const acceptedAt = new Date().toISOString();
+
+    const dispatchInputs = {
+      content_type: type === "code" ? "html" : type,
+      app_name: appName,
+      package_name: packageName,
+      version_name: versionName,
+      build_id: buildId,
+      website_url: websiteUrl
+    };
 
     const dispatch = await fetch(
       `${API}/repos/${OWNER}/${REPO}/actions/workflows/${WORKFLOW}/dispatches`,
@@ -367,23 +464,22 @@ exports.handler = async (event) => {
         },
         body: JSON.stringify({
           ref: BRANCH,
-          inputs: {
-            content_type: type === "code" ? "html" : type,
-            app_name: appName,
-            package_name: packageName,
-            version_name: versionName
-          }
+          inputs: dispatchInputs
         })
       }
     );
 
     if (!dispatch.ok) {
-      throw new Error("GitHub workflow start failed.");
+      const detail = await dispatch.text();
+      throw new Error(
+        `GitHub workflow start failed (${dispatch.status}): ${detail.slice(0, 400)}`
+      );
     }
 
     return response(200, {
       ok: true,
       message: "Website uploaded and APK build started.",
+      build_id: buildId,
       accepted_at: acceptedAt,
       actions_url: `https://github.com/${OWNER}/${REPO}/actions`
     });
