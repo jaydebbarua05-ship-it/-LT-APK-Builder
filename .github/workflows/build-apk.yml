@@ -13,17 +13,17 @@ on:
           - zip
 
       app_name:
-        description: Android app name
+        description: App name
         required: true
         type: string
 
       package_name:
-        description: Android package name
+        description: Package name
         required: true
         type: string
 
       version_name:
-        description: App version
+        description: Version name
         required: true
         type: string
 
@@ -38,53 +38,69 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Check website file
-        run: |
-          echo "Checking uploaded website..."
-          ls -la build-input
-          test -f build-input/website.html -o -f build-input/website.zip
-
-      - name: Prepare website assets
-        env:
-          CONTENT_TYPE: ${{ inputs.content_type }}
-        shell: bash
+      - name: Verify uploaded website
         run: |
           set -e
+          mkdir -p build-input
+          echo "Checking website input..."
+          ls -lah build-input
+
+          if [ "${{ inputs.content_type }}" = "html" ]; then
+            test -s build-input/website.html
+          else
+            test -s build-input/website.zip
+          fi
+
+      - name: Prepare website
+        shell: bash
+        env:
+          CONTENT_TYPE: ${{ inputs.content_type }}
+        run: |
+          set -e
+
+          rm -rf app/src/main/assets/www
           mkdir -p app/src/main/assets/www
 
           if [ "$CONTENT_TYPE" = "html" ]; then
-            cp build-input/website.html app/src/main/assets/www/index.html
-
+            cp build-input/website.html \
+              app/src/main/assets/www/index.html
           elif [ "$CONTENT_TYPE" = "zip" ]; then
             mkdir -p temp-website
             unzip -q build-input/website.zip -d temp-website
 
-            if [ -f temp-website/index.html ]; then
-              cp -a temp-website/. app/src/main/assets/www/
-            else
-              TOP_DIR=$(find temp-website -mindepth 1 -maxdepth 1 -type d | head -n 1)
+            INDEX=$(find temp-website -type f \
+              -name index.html | head -n 1)
 
-              if [ -z "$TOP_DIR" ] || [ ! -f "$TOP_DIR/index.html" ]; then
-                echo "ZIP must contain index.html"
-                exit 1
-              fi
-
-              cp -a "$TOP_DIR"/. app/src/main/assets/www/
+            if [ -z "$INDEX" ]; then
+              echo "ERROR: ZIP must contain index.html"
+              exit 1
             fi
+
+            ROOT=$(dirname "$INDEX")
+            cp -a "$ROOT"/. app/src/main/assets/www/
           else
-            echo "Invalid website file type"
+            echo "Invalid content type"
             exit 1
           fi
 
-          test -f app/src/main/assets/www/index.html
+          test -s app/src/main/assets/www/index.html
 
-      - name: Apply app name
+          echo "Website prepared:"
+          find app/src/main/assets/www -maxdepth 2 -type f
+
+      - name: Set app name
         env:
           APP_NAME: ${{ inputs.app_name }}
-        shell: bash
         run: |
           mkdir -p app/src/main/res/values
-          printf '<resources>\n    <string name="app_name">%s</string>\n</resources>\n' "$APP_NAME" > app/src/main/res/values/strings.xml
+          APP_NAME="$APP_NAME" python3 - <<'PY'
+          import os
+          import xml.sax.saxutils as xml
+          name = xml.escape(os.environ["APP_NAME"])
+          with open("app/src/main/res/values/strings.xml", "w") as f:
+              f.write('<resources><string name="app_name">' + name +
+                      '</string></resources>')
+          PY
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -103,27 +119,27 @@ jobs:
         env:
           PACKAGE_NAME: ${{ inputs.package_name }}
           VERSION_NAME: ${{ inputs.version_name }}
-        shell: bash
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon assembleDebug \
             -PAPP_PACKAGE="$PACKAGE_NAME" \
             -PAPP_VERSION="$VERSION_NAME"
 
+      - name: Verify APK
+        run: |
+          APK=$(find app/build/outputs/apk/debug \
+            -name "*.apk" -type f | head -n 1)
+          test -n "$APK"
+          ls -lh "$APK"
+
       - name: Rename APK
         env:
           APP_NAME: ${{ inputs.app_name }}
           VERSION_NAME: ${{ inputs.version_name }}
-        shell: bash
         run: |
           set -e
-
-          APK=$(find app/build/outputs/apk/debug -name "*.apk" -type f | head -n 1)
-
-          if [ -z "$APK" ]; then
-            echo "APK file not found"
-            exit 1
-          fi
+          APK=$(find app/build/outputs/apk/debug \
+            -name "*.apk" -type f | head -n 1)
 
           SAFE_NAME=$(echo "$APP_NAME" | tr -cd 'A-Za-z0-9_-')
           SAFE_VERSION=$(echo "$VERSION_NAME" | tr -cd 'A-Za-z0-9._-')
