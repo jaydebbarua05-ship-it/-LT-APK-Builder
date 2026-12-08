@@ -24,6 +24,9 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> uploadCallback;
     private static final int FILE_REQUEST = 1001;
 
+    private static final String WEBSITE_URL =
+        "https://lt-apk-builder-8ihx.netlify.app/";
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -35,7 +38,7 @@ public class MainActivity extends Activity {
 
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
-        settings.setAllowFileAccess(true);
+        settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(true);
 
         settings.setSupportZoom(true);
@@ -53,9 +56,9 @@ public class MainActivity extends Activity {
 
             @Override
             public boolean onShowFileChooser(
-                    WebView view,
-                    ValueCallback<Uri[]> callback,
-                    FileChooserParams params) {
+                WebView view,
+                ValueCallback<Uri[]> callback,
+                FileChooserParams params) {
 
                 if (uploadCallback != null) {
                     uploadCallback.onReceiveValue(null);
@@ -82,17 +85,16 @@ public class MainActivity extends Activity {
             }
         });
 
-        // Website download support
         webView.setDownloadListener(
             new DownloadListener() {
 
                 @Override
                 public void onDownloadStart(
-                        String url,
-                        String userAgent,
-                        String contentDisposition,
-                        String mimeType,
-                        long contentLength) {
+                    String url,
+                    String userAgent,
+                    String contentDisposition,
+                    String mimeType,
+                    long contentLength) {
 
                     try {
                         if (url == null ||
@@ -101,7 +103,7 @@ public class MainActivity extends Activity {
 
                             Toast.makeText(
                                 MainActivity.this,
-                                "This download type needs extra handling",
+                                "Unsupported download type",
                                 Toast.LENGTH_LONG
                             ).show();
                             return;
@@ -110,12 +112,11 @@ public class MainActivity extends Activity {
                         DownloadManager.Request request =
                             new DownloadManager.Request(Uri.parse(url));
 
-                        String fileName =
-                            URLUtil.guessFileName(
-                                url,
-                                contentDisposition,
-                                mimeType
-                            );
+                        String fileName = URLUtil.guessFileName(
+                            url,
+                            contentDisposition,
+                            mimeType
+                        );
 
                         request.setTitle(fileName);
                         request.setDescription("Downloading file...");
@@ -167,16 +168,15 @@ public class MainActivity extends Activity {
             }
         );
 
-        webView.loadUrl(
-            "file:///android_asset/www/index.html"
-        );
+        // Open the published LT APK Builder website
+        webView.loadUrl(WEBSITE_URL);
     }
 
     @Override
     protected void onActivityResult(
-            int requestCode,
-            int resultCode,
-            Intent data) {
+        int requestCode,
+        int resultCode,
+        Intent data) {
 
         super.onActivityResult(requestCode, resultCode, data);
 
