@@ -5,12 +5,13 @@ on:
   workflow_dispatch:
     inputs:
       content_type:
-        description: Website file type
+        description: Website source
         required: true
         type: choice
         options:
           - html
           - zip
+          - builder
 
       app_name:
         description: App name
@@ -38,23 +39,37 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Validate uploaded website
+      - name: Validate inputs
         shell: bash
         env:
           CONTENT_TYPE: ${{ inputs.content_type }}
+          APP_NAME: ${{ inputs.app_name }}
+          PACKAGE_NAME: ${{ inputs.package_name }}
+          VERSION_NAME: ${{ inputs.version_name }}
         run: |
           set -euo pipefail
 
-          if [ "$CONTENT_TYPE" = "html" ]; then
-            test -s build-input/website.html
-          elif [ "$CONTENT_TYPE" = "zip" ]; then
-            test -s build-input/website.zip
-          else
-            echo "Invalid content type"
-            exit 1
-          fi
+          [[ -n "$APP_NAME" && ${#APP_NAME} -le 40 ]]
+          [[ "$PACKAGE_NAME" =~ ^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$ ]]
+          [[ "$VERSION_NAME" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]
 
-      - name: Prepare website and assets
+          case "$CONTENT_TYPE" in
+            html)
+              test -s build-input/website.html
+              ;;
+            zip)
+              test -s build-input/website.zip
+              ;;
+            builder)
+              test -s web/index.html
+              ;;
+            *)
+              echo "Invalid content type"
+              exit 1
+              ;;
+          esac
+
+      - name: Prepare website
         shell: bash
         env:
           CONTENT_TYPE: ${{ inputs.content_type }}
@@ -67,27 +82,38 @@ jobs:
           import zipfile
           from pathlib import Path, PurePosixPath
 
-          content_type = os.environ["CONTENT_TYPE"]
-
+          kind = os.environ["CONTENT_TYPE"]
           target = Path("app/src/main/assets/www")
-          temp = Path("temp-website")
 
           shutil.rmtree(target, ignore_errors=True)
-          shutil.rmtree(temp, ignore_errors=True)
-
           target.mkdir(parents=True, exist_ok=True)
 
-          if content_type == "html":
+          if kind == "builder":
+              source = Path("web")
+
+              if not (source / "index.html").is_file():
+                  raise SystemExit("web/index.html missing")
+
+              shutil.copytree(
+                  source,
+                  target,
+                  dirs_exist_ok=True
+              )
+
+          elif kind == "html":
               source = Path("build-input/website.html")
 
               if not source.is_file():
-                  raise SystemExit("website.html not found")
+                  raise SystemExit("HTML file missing")
 
               shutil.copy2(source, target / "index.html")
 
-          elif content_type == "zip":
+          elif kind == "zip":
               archive = Path("build-input/website.zip")
-              temp.mkdir(parents=True, exist_ok=True)
+              temp = Path("temp-website")
+
+              shutil.rmtree(temp, ignore_errors=True)
+              temp.mkdir(parents=True)
 
               with zipfile.ZipFile(archive) as z:
                   for item in z.infolist():
@@ -95,24 +121,19 @@ jobs:
                       path = PurePosixPath(name)
 
                       if path.is_absolute() or ".." in path.parts:
-                          raise SystemExit(
-                              "Unsafe ZIP path: " + name
-                          )
+                          raise SystemExit("Unsafe ZIP path")
 
-                      destination = (temp / Path(*path.parts)).resolve()
-
-                      if not destination.is_relative_to(temp.resolve()):
-                          raise SystemExit(
-                              "Invalid ZIP destination: " + name
-                          )
+                      destination = temp.joinpath(*path.parts)
 
                       if item.is_dir():
                           destination.mkdir(
-                              parents=True, exist_ok=True
+                              parents=True,
+                              exist_ok=True
                           )
                       else:
                           destination.parent.mkdir(
-                              parents=True, exist_ok=True
+                              parents=True,
+                              exist_ok=True
                           )
 
                           with z.open(item) as src:
@@ -126,20 +147,14 @@ jobs:
                   and "__MACOSX" not in p.parts
               ]
 
-              if len(indexes) == 0:
+              if len(indexes) != 1:
                   raise SystemExit(
-                      "ERROR: ZIP must contain index.html"
+                      "ZIP must contain exactly one index.html"
                   )
 
-              if len(indexes) > 1:
-                  raise SystemExit(
-                      "ERROR: Multiple index.html files found. "
-                      "Keep only one main index.html."
-                  )
+              root = indexes[0].parent
 
-              website_root = indexes[0].parent
-
-              for item in website_root.iterdir():
+              for item in root.iterdir():
                   destination = target / item.name
 
                   if item.is_dir():
@@ -151,42 +166,43 @@ jobs:
                   else:
                       shutil.copy2(item, destination)
 
-          else:
-              raise SystemExit("Unsupported content type")
-
           if not (target / "index.html").is_file():
-              raise SystemExit("Main index.html missing")
+              raise SystemExit("Website index.html missing")
 
-          print("Website successfully prepared!")
-          print("All packaged website files:")
+          files = [
+              p for p in target.rglob("*")
+              if p.is_file()
+          ]
 
-          for item in sorted(target.rglob("*")):
-              if item.is_file():
-                  print(item.relative_to(target))
+          if not files:
+              raise SystemExit("Website contains no files")
 
-          print("Total files:", sum(
-              1 for p in target.rglob("*") if p.is_file()
-          ))
+          print("Website prepared successfully.")
+          print("Total files:", len(files))
+
+          for p in sorted(files):
+              print(p.relative_to(target))
           PY
 
       - name: Set app name
+        shell: bash
         env:
           APP_NAME: ${{ inputs.app_name }}
         run: |
+          set -euo pipefail
+
+          mkdir -p app/src/main/res/values
+
           python3 - <<'PY'
           import os
           import xml.sax.saxutils as xml
 
           name = xml.escape(os.environ["APP_NAME"])
 
-          os.makedirs(
-              "app/src/main/res/values",
-              exist_ok=True
-          )
-
           with open(
               "app/src/main/res/values/strings.xml",
-              "w"
+              "w",
+              encoding="utf-8"
           ) as f:
               f.write(
                   '<resources><string name="app_name">' +
@@ -206,6 +222,17 @@ jobs:
         with:
           packages: platform-tools
 
+      - name: Check Android manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s app/src/main/AndroidManifest.xml
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          ET.parse("app/src/main/AndroidManifest.xml")
+          print("Android manifest XML is valid.")
+          PY
+
       - name: Build APK
         env:
           PACKAGE_NAME: ${{ inputs.package_name }}
@@ -215,23 +242,11 @@ jobs:
 
           chmod +x ./gradlew
 
-          ./gradlew --no-daemon assembleDebug --stacktrace \
+          ./gradlew --no-daemon assembleDebug \
             -PAPP_PACKAGE="$PACKAGE_NAME" \
             -PAPP_VERSION="$VERSION_NAME"
 
-      - name: Verify APK
-        run: |
-          set -euo pipefail
-
-          APK=$(find app/build/outputs/apk/debug \
-            -name "*.apk" -type f | head -n 1)
-
-          test -n "$APK"
-
-          echo "APK generated successfully:"
-          ls -lh "$APK"
-
-      - name: Rename APK
+      - name: Verify and rename APK
         env:
           APP_NAME: ${{ inputs.app_name }}
           VERSION_NAME: ${{ inputs.version_name }}
@@ -239,7 +254,9 @@ jobs:
           set -euo pipefail
 
           APK=$(find app/build/outputs/apk/debug \
-            -name "*.apk" -type f | head -n 1)
+            -type f -name "*.apk" | head -n 1)
+
+          test -n "$APK"
 
           SAFE_NAME=$(echo "$APP_NAME" |
             tr -cd 'A-Za-z0-9_-')
@@ -247,8 +264,12 @@ jobs:
           SAFE_VERSION=$(echo "$VERSION_NAME" |
             tr -cd 'A-Za-z0-9._-')
 
-          mv "$APK" \
-            "app/build/outputs/apk/debug/${SAFE_NAME}-${SAFE_VERSION}.apk"
+          DEST="app/build/outputs/apk/debug/${SAFE_NAME}-${SAFE_VERSION}.apk"
+
+          mv "$APK" "$DEST"
+
+          echo "APK created:"
+          ls -lh "$DEST"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
