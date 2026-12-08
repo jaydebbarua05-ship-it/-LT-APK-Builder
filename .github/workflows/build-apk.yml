@@ -38,68 +38,75 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Verify uploaded website
+      - name: Validate uploaded website
+        shell: bash
         run: |
           set -e
-          mkdir -p build-input
-          echo "Checking website input..."
-          ls -lah build-input
-
           if [ "${{ inputs.content_type }}" = "html" ]; then
             test -s build-input/website.html
           else
             test -s build-input/website.zip
           fi
 
-      - name: Prepare website
+      - name: Prepare uploaded website
         shell: bash
         env:
           CONTENT_TYPE: ${{ inputs.content_type }}
         run: |
-          set -e
+          set -euo pipefail
 
-          rm -rf app/src/main/assets/www
-          mkdir -p app/src/main/assets/www
+          TARGET="app/src/main/assets/www"
+          rm -rf "$TARGET" temp-website
+          mkdir -p "$TARGET"
 
           if [ "$CONTENT_TYPE" = "html" ]; then
-            cp build-input/website.html \
-              app/src/main/assets/www/index.html
-          elif [ "$CONTENT_TYPE" = "zip" ]; then
+            cp build-input/website.html "$TARGET/index.html"
+          else
             mkdir -p temp-website
             unzip -q build-input/website.zip -d temp-website
 
-            INDEX=$(find temp-website -type f \
-              -name index.html | head -n 1)
+            mapfile -t INDEXES < <(
+              find temp-website -type f \
+              -iname "index.html" | sort
+            )
 
-            if [ -z "$INDEX" ]; then
+            if [ "${#INDEXES[@]}" -eq 0 ]; then
               echo "ERROR: ZIP must contain index.html"
               exit 1
             fi
 
-            ROOT=$(dirname "$INDEX")
-            cp -a "$ROOT"/. app/src/main/assets/www/
-          else
-            echo "Invalid content type"
-            exit 1
+            if [ "${#INDEXES[@]}" -gt 1 ]; then
+              echo "ERROR: ZIP contains multiple index.html files."
+              echo "Please keep only one main index.html."
+              exit 1
+            fi
+
+            ROOT="$(dirname "${INDEXES[0]}")"
+            cp -a "$ROOT"/. "$TARGET"/
           fi
 
-          test -s app/src/main/assets/www/index.html
+          test -s "$TARGET/index.html"
 
-          echo "Website prepared:"
-          find app/src/main/assets/www -maxdepth 2 -type f
+          echo "Website files copied:"
+          find "$TARGET" -maxdepth 3 -type f | sort
 
       - name: Set app name
         env:
           APP_NAME: ${{ inputs.app_name }}
         run: |
-          mkdir -p app/src/main/res/values
-          APP_NAME="$APP_NAME" python3 - <<'PY'
+          python3 - <<'PY'
           import os
           import xml.sax.saxutils as xml
+
           name = xml.escape(os.environ["APP_NAME"])
+          os.makedirs("app/src/main/res/values", exist_ok=True)
+
           with open("app/src/main/res/values/strings.xml", "w") as f:
-              f.write('<resources><string name="app_name">' + name +
-                      '</string></resources>')
+              f.write(
+                  '<resources><string name="app_name">' +
+                  name +
+                  '</string></resources>'
+              )
           PY
 
       - name: Set up Java
@@ -111,8 +118,6 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
-          accept-android-sdk-licenses: true
-          log-accepted-android-sdk-licenses: false
           packages: platform-tools
 
       - name: Build APK
@@ -120,6 +125,7 @@ jobs:
           PACKAGE_NAME: ${{ inputs.package_name }}
           VERSION_NAME: ${{ inputs.version_name }}
         run: |
+          set -e
           chmod +x ./gradlew
           ./gradlew --no-daemon assembleDebug \
             -PAPP_PACKAGE="$PACKAGE_NAME" \
@@ -127,6 +133,7 @@ jobs:
 
       - name: Verify APK
         run: |
+          set -e
           APK=$(find app/build/outputs/apk/debug \
             -name "*.apk" -type f | head -n 1)
           test -n "$APK"
@@ -144,7 +151,8 @@ jobs:
           SAFE_NAME=$(echo "$APP_NAME" | tr -cd 'A-Za-z0-9_-')
           SAFE_VERSION=$(echo "$VERSION_NAME" | tr -cd 'A-Za-z0-9._-')
 
-          mv "$APK" "app/build/outputs/apk/debug/${SAFE_NAME}-${SAFE_VERSION}.apk"
+          mv "$APK" \
+            "app/build/outputs/apk/debug/${SAFE_NAME}-${SAFE_VERSION}.apk"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
