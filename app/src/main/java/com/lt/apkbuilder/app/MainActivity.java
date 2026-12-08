@@ -10,8 +10,8 @@ import android.webkit.WebViewClient;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.ValueCallback;
+import android.webkit.CookieManager;
 import android.content.ActivityNotFoundException;
-import android.webkit.WebResourceRequest;
 
 public class MainActivity extends Activity {
 
@@ -37,6 +37,11 @@ public class MainActivity extends Activity {
         settings.setAllowFileAccess(true);
         settings.setAllowContentAccess(true);
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
+        settings.setSupportMultipleWindows(false);
+
+        CookieManager cookieManager = CookieManager.getInstance();
+        cookieManager.setAcceptCookie(true);
+        cookieManager.setAcceptThirdPartyCookies(webView, true);
 
         webView.setWebViewClient(new WebViewClient());
 
@@ -54,13 +59,14 @@ public class MainActivity extends Activity {
 
                 fileCallback = callback;
 
-                Intent intent = params.createIntent();
-
                 try {
+                    Intent intent = params.createIntent();
+
                     startActivityForResult(
                             intent,
                             FILE_CHOOSER_REQUEST
                     );
+
                 } catch (ActivityNotFoundException e) {
                     fileCallback.onReceiveValue(null);
                     fileCallback = null;
@@ -71,7 +77,13 @@ public class MainActivity extends Activity {
             }
         });
 
-        webView.loadUrl(WEBSITE_URL);
+        // Clear old WebView cache and cookies
+        webView.clearCache(true);
+
+        cookieManager.removeAllCookies(value -> {
+            cookieManager.flush();
+            webView.loadUrl(WEBSITE_URL);
+        });
     }
 
     @Override
