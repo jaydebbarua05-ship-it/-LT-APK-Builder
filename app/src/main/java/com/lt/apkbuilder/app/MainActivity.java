@@ -3,25 +3,22 @@ package com.lt.apkbuilder.app;
 
 import android.app.Activity;
 import android.os.Bundle;
-import android.content.Intent;
-import android.net.Uri;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.webkit.WebResourceRequest;
+import android.content.Intent;
+import android.net.Uri;
 import android.webkit.ValueCallback;
-import android.webkit.CookieManager;
 import android.content.ActivityNotFoundException;
+import android.widget.Toast;
 
 public class MainActivity extends Activity {
 
     private WebView webView;
-    private ValueCallback<Uri[]> fileCallback;
-
+    private ValueCallback<Uri[]> fileUploadCallback;
     private static final int FILE_CHOOSER_REQUEST = 1001;
-
-    private static final String WEBSITE_URL =
-            "https://lt-apk-builder-8ihx.netlify.app/";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -36,12 +33,8 @@ public class MainActivity extends Activity {
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(true);
         settings.setAllowContentAccess(true);
-        settings.setJavaScriptCanOpenWindowsAutomatically(false);
-        settings.setSupportMultipleWindows(false);
-
-        CookieManager cookieManager = CookieManager.getInstance();
-        cookieManager.setAcceptCookie(true);
-        cookieManager.setAcceptThirdPartyCookies(webView, true);
+        settings.setMediaPlaybackRequiresUserGesture(false);
+        settings.setJavaScriptCanOpenWindowsAutomatically(true);
 
         webView.setWebViewClient(new WebViewClient());
 
@@ -49,41 +42,34 @@ public class MainActivity extends Activity {
 
             @Override
             public boolean onShowFileChooser(
-                    WebView view,
-                    ValueCallback<Uri[]> callback,
-                    FileChooserParams params) {
+                    WebView webView,
+                    ValueCallback<Uri[]> filePathCallback,
+                    FileChooserParams fileChooserParams) {
 
-                if (fileCallback != null) {
-                    fileCallback.onReceiveValue(null);
+                if (fileUploadCallback != null) {
+                    fileUploadCallback.onReceiveValue(null);
                 }
 
-                fileCallback = callback;
+                fileUploadCallback = filePathCallback;
 
                 try {
-                    Intent intent = params.createIntent();
-
-                    startActivityForResult(
-                            intent,
-                            FILE_CHOOSER_REQUEST
-                    );
-
+                    Intent intent = fileChooserParams.createIntent();
+                    startActivityForResult(intent, FILE_CHOOSER_REQUEST);
+                    return true;
                 } catch (ActivityNotFoundException e) {
-                    fileCallback.onReceiveValue(null);
-                    fileCallback = null;
+                    fileUploadCallback = null;
+                    Toast.makeText(
+                            MainActivity.this,
+                            "File picker not available",
+                            Toast.LENGTH_SHORT
+                    ).show();
                     return false;
                 }
-
-                return true;
             }
         });
 
-        // Clear old WebView cache and cookies
-        webView.clearCache(true);
-
-        cookieManager.removeAllCookies(value -> {
-            cookieManager.flush();
-            webView.loadUrl(WEBSITE_URL);
-        });
+        // IMPORTANT: Load uploaded website from www folder
+        webView.loadUrl("file:///android_asset/www/index.html");
     }
 
     @Override
@@ -96,18 +82,20 @@ public class MainActivity extends Activity {
 
         if (requestCode == FILE_CHOOSER_REQUEST) {
 
-            if (fileCallback != null) {
+            if (fileUploadCallback == null) return;
 
-                Uri[] results = null;
+            Uri[] results = null;
 
-                if (resultCode == RESULT_OK) {
-                    results = WebChromeClient.FileChooserParams
-                            .parseResult(resultCode, data);
+            if (resultCode == RESULT_OK && data != null) {
+                Uri uri = data.getData();
+
+                if (uri != null) {
+                    results = new Uri[]{uri};
                 }
-
-                fileCallback.onReceiveValue(results);
-                fileCallback = null;
             }
+
+            fileUploadCallback.onReceiveValue(results);
+            fileUploadCallback = null;
         }
     }
 
@@ -124,9 +112,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
 
-        if (fileCallback != null) {
-            fileCallback.onReceiveValue(null);
-            fileCallback = null;
+        if (fileUploadCallback != null) {
+            fileUploadCallback.onReceiveValue(null);
+            fileUploadCallback = null;
         }
 
         if (webView != null) {
