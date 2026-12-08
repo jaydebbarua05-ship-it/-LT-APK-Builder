@@ -40,55 +40,134 @@ jobs:
 
       - name: Validate uploaded website
         shell: bash
+        env:
+          CONTENT_TYPE: ${{ inputs.content_type }}
         run: |
-          set -e
-          if [ "${{ inputs.content_type }}" = "html" ]; then
+          set -euo pipefail
+
+          if [ "$CONTENT_TYPE" = "html" ]; then
             test -s build-input/website.html
-          else
+          elif [ "$CONTENT_TYPE" = "zip" ]; then
             test -s build-input/website.zip
+          else
+            echo "Invalid content type"
+            exit 1
           fi
 
-      - name: Prepare uploaded website
+      - name: Prepare website and assets
         shell: bash
         env:
           CONTENT_TYPE: ${{ inputs.content_type }}
         run: |
           set -euo pipefail
 
-          TARGET="app/src/main/assets/www"
-          rm -rf "$TARGET" temp-website
-          mkdir -p "$TARGET"
+          python3 - <<'PY'
+          import os
+          import shutil
+          import zipfile
+          from pathlib import Path, PurePosixPath
 
-          if [ "$CONTENT_TYPE" = "html" ]; then
-            cp build-input/website.html "$TARGET/index.html"
-          else
-            mkdir -p temp-website
-            unzip -q build-input/website.zip -d temp-website
+          content_type = os.environ["CONTENT_TYPE"]
 
-            mapfile -t INDEXES < <(
-              find temp-website -type f \
-              -iname "index.html" | sort
-            )
+          target = Path("app/src/main/assets/www")
+          temp = Path("temp-website")
 
-            if [ "${#INDEXES[@]}" -eq 0 ]; then
-              echo "ERROR: ZIP must contain index.html"
-              exit 1
-            fi
+          shutil.rmtree(target, ignore_errors=True)
+          shutil.rmtree(temp, ignore_errors=True)
 
-            if [ "${#INDEXES[@]}" -gt 1 ]; then
-              echo "ERROR: ZIP contains multiple index.html files."
-              echo "Please keep only one main index.html."
-              exit 1
-            fi
+          target.mkdir(parents=True, exist_ok=True)
 
-            ROOT="$(dirname "${INDEXES[0]}")"
-            cp -a "$ROOT"/. "$TARGET"/
-          fi
+          if content_type == "html":
+              source = Path("build-input/website.html")
 
-          test -s "$TARGET/index.html"
+              if not source.is_file():
+                  raise SystemExit("website.html not found")
 
-          echo "Website files copied:"
-          find "$TARGET" -maxdepth 3 -type f | sort
+              shutil.copy2(source, target / "index.html")
+
+          elif content_type == "zip":
+              archive = Path("build-input/website.zip")
+              temp.mkdir(parents=True, exist_ok=True)
+
+              with zipfile.ZipFile(archive) as z:
+                  for item in z.infolist():
+                      name = item.filename.replace("\\", "/")
+                      path = PurePosixPath(name)
+
+                      if path.is_absolute() or ".." in path.parts:
+                          raise SystemExit(
+                              "Unsafe ZIP path: " + name
+                          )
+
+                      destination = (temp / Path(*path.parts)).resolve()
+
+                      if not destination.is_relative_to(temp.resolve()):
+                          raise SystemExit(
+                              "Invalid ZIP destination: " + name
+                          )
+
+                      if item.is_dir():
+                          destination.mkdir(
+                              parents=True, exist_ok=True
+                          )
+                      else:
+                          destination.parent.mkdir(
+                              parents=True, exist_ok=True
+                          )
+
+                          with z.open(item) as src:
+                              with open(destination, "wb") as dst:
+                                  shutil.copyfileobj(src, dst)
+
+              indexes = [
+                  p for p in temp.rglob("*")
+                  if p.is_file()
+                  and p.name.lower() == "index.html"
+                  and "__MACOSX" not in p.parts
+              ]
+
+              if len(indexes) == 0:
+                  raise SystemExit(
+                      "ERROR: ZIP must contain index.html"
+                  )
+
+              if len(indexes) > 1:
+                  raise SystemExit(
+                      "ERROR: Multiple index.html files found. "
+                      "Keep only one main index.html."
+                  )
+
+              website_root = indexes[0].parent
+
+              for item in website_root.iterdir():
+                  destination = target / item.name
+
+                  if item.is_dir():
+                      shutil.copytree(
+                          item,
+                          destination,
+                          dirs_exist_ok=True
+                      )
+                  else:
+                      shutil.copy2(item, destination)
+
+          else:
+              raise SystemExit("Unsupported content type")
+
+          if not (target / "index.html").is_file():
+              raise SystemExit("Main index.html missing")
+
+          print("Website successfully prepared!")
+          print("All packaged website files:")
+
+          for item in sorted(target.rglob("*")):
+              if item.is_file():
+                  print(item.relative_to(target))
+
+          print("Total files:", sum(
+              1 for p in target.rglob("*") if p.is_file()
+          ))
+          PY
 
       - name: Set app name
         env:
@@ -99,9 +178,16 @@ jobs:
           import xml.sax.saxutils as xml
 
           name = xml.escape(os.environ["APP_NAME"])
-          os.makedirs("app/src/main/res/values", exist_ok=True)
 
-          with open("app/src/main/res/values/strings.xml", "w") as f:
+          os.makedirs(
+              "app/src/main/res/values",
+              exist_ok=True
+          )
+
+          with open(
+              "app/src/main/res/values/strings.xml",
+              "w"
+          ) as f:
               f.write(
                   '<resources><string name="app_name">' +
                   name +
@@ -125,18 +211,24 @@ jobs:
           PACKAGE_NAME: ${{ inputs.package_name }}
           VERSION_NAME: ${{ inputs.version_name }}
         run: |
-          set -e
+          set -euo pipefail
+
           chmod +x ./gradlew
+
           ./gradlew --no-daemon assembleDebug \
             -PAPP_PACKAGE="$PACKAGE_NAME" \
             -PAPP_VERSION="$VERSION_NAME"
 
       - name: Verify APK
         run: |
-          set -e
+          set -euo pipefail
+
           APK=$(find app/build/outputs/apk/debug \
             -name "*.apk" -type f | head -n 1)
+
           test -n "$APK"
+
+          echo "APK generated successfully:"
           ls -lh "$APK"
 
       - name: Rename APK
@@ -144,12 +236,16 @@ jobs:
           APP_NAME: ${{ inputs.app_name }}
           VERSION_NAME: ${{ inputs.version_name }}
         run: |
-          set -e
+          set -euo pipefail
+
           APK=$(find app/build/outputs/apk/debug \
             -name "*.apk" -type f | head -n 1)
 
-          SAFE_NAME=$(echo "$APP_NAME" | tr -cd 'A-Za-z0-9_-')
-          SAFE_VERSION=$(echo "$VERSION_NAME" | tr -cd 'A-Za-z0-9._-')
+          SAFE_NAME=$(echo "$APP_NAME" |
+            tr -cd 'A-Za-z0-9_-')
+
+          SAFE_VERSION=$(echo "$VERSION_NAME" |
+            tr -cd 'A-Za-z0-9._-')
 
           mv "$APK" \
             "app/build/outputs/apk/debug/${SAFE_NAME}-${SAFE_VERSION}.apk"
