@@ -11,7 +11,7 @@ const cors = {
   "Access-Control-Allow-Methods": "POST, GET, OPTIONS"
 };
 
-function jsonResponse(statusCode, data) {
+function response(statusCode, data) {
   return {
     statusCode,
     headers: {
@@ -23,7 +23,7 @@ function jsonResponse(statusCode, data) {
   };
 }
 
-function githubHeaders(token) {
+function ghHeaders(token) {
   return {
     Authorization: `Bearer ${token}`,
     Accept: "application/vnd.github+json",
@@ -44,100 +44,96 @@ exports.handler = async (event) => {
     const token = process.env.GH_TOKEN;
 
     if (!token) {
-      throw new Error("GH_TOKEN is missing in Netlify environment variables.");
+      throw new Error("GH_TOKEN missing in Netlify.");
     }
 
-    const headers = githubHeaders(token);
+    const headers = ghHeaders(token);
 
-    // GET: Check build status or get artifact download link
     if (event.httpMethod === "GET") {
       const params = event.queryStringParameters || {};
-      const action = params.action;
 
-      if (action === "status") {
-        const since = params.since;
-        const sinceTime = Date.parse(since || "");
+      if (params.action === "status") {
+        const sinceTime = Date.parse(params.since || "");
 
         if (!Number.isFinite(sinceTime)) {
-          return jsonResponse(400, {
-            error: "A valid since timestamp is required."
+          return response(400, {
+            error: "Valid since timestamp required."
           });
         }
 
-        const runsResponse = await fetch(
+        const r = await fetch(
           `${API}/repos/${OWNER}/${REPO}/actions/workflows/${WORKFLOW}/runs?branch=${BRANCH}&event=workflow_dispatch&per_page=20`,
           { headers }
         );
 
-        if (!runsResponse.ok) {
-          throw new Error("Could not check GitHub Actions status.");
+        if (!r.ok) {
+          throw new Error("Cannot read GitHub build status.");
         }
 
-        const runsData = await runsResponse.json();
+        const data = await r.json();
 
-        const run = (runsData.workflow_runs || [])
-          .filter(item =>
-            item.event === "workflow_dispatch" &&
-            Date.parse(item.created_at) >= sinceTime - 30000
+        const run = (data.workflow_runs || [])
+          .filter(x =>
+            Date.parse(x.created_at) >= sinceTime - 30000
           )
           .sort((a, b) =>
             Date.parse(b.created_at) - Date.parse(a.created_at)
           )[0];
 
         if (!run) {
-          return jsonResponse(200, {
+          return response(200, {
             ok: true,
             state: "waiting",
-            message: "Waiting for GitHub Actions to start..."
+            message: "Waiting for build..."
           });
         }
 
         if (run.status !== "completed") {
-          return jsonResponse(200, {
+          return response(200, {
             ok: true,
-            state: run.status || "queued",
-            message: "APK is being built...",
+            state: run.status,
+            message: "APK is building...",
             run_url: run.html_url
           });
         }
 
         if (run.conclusion !== "success") {
-          return jsonResponse(200, {
+          return response(200, {
             ok: false,
             state: "failed",
-            message: "GitHub build failed: " + (run.conclusion || "unknown"),
+            message: "Build failed.",
             run_url: run.html_url
           });
         }
 
-        const artifactsResponse = await fetch(
+        const ar = await fetch(
           `${API}/repos/${OWNER}/${REPO}/actions/runs/${run.id}/artifacts`,
           { headers }
         );
 
-        if (!artifactsResponse.ok) {
-          throw new Error("Could not find the APK artifact.");
+        if (!ar.ok) {
+          throw new Error("Cannot read APK artifact.");
         }
 
-        const artifactsData = await artifactsResponse.json();
+        const ad = await ar.json();
 
-        const artifact = (artifactsData.artifacts || []).find(item =>
-          item.name.startsWith("LT-APK-") && !item.expired
+        const artifact = (ad.artifacts || []).find(
+          x => x.name.startsWith("LT-APK-") && !x.expired
         );
 
         if (!artifact) {
-          return jsonResponse(200, {
+          return response(200, {
             ok: false,
             state: "failed",
-            message: "Build finished, but the APK artifact was not found.",
+            message: "APK artifact not found.",
             run_url: run.html_url
           });
         }
 
-        return jsonResponse(200, {
+        return response(200, {
           ok: true,
           state: "success",
-          message: "APK build completed successfully!",
+          message: "APK ready.",
           run_id: run.id,
           run_url: run.html_url,
           artifact_id: artifact.id,
@@ -145,52 +141,43 @@ exports.handler = async (event) => {
         });
       }
 
-      if (action === "download") {
-        const artifactId = String(params.artifact_id || "");
+      if (params.action === "download") {
+        const id = String(params.artifact_id || "");
 
-        if (!/^\d+$/.test(artifactId)) {
-          return jsonResponse(400, {
+        if (!/^\d+$/.test(id)) {
+          return response(400, {
             error: "Invalid artifact ID."
           });
         }
 
-        const downloadResponse = await fetch(
-          `${API}/repos/${OWNER}/${REPO}/actions/artifacts/${artifactId}/zip`,
+        const r = await fetch(
+          `${API}/repos/${OWNER}/${REPO}/actions/artifacts/${id}/zip`,
           {
             headers,
             redirect: "manual"
           }
         );
 
-        const downloadUrl = downloadResponse.headers.get("location");
+        const url = r.headers.get("location");
 
-        if (
-          downloadResponse.status !== 302 &&
-          downloadResponse.status !== 301 &&
-          downloadResponse.status !== 303
-        ) {
-          throw new Error("GitHub did not provide an artifact download link.");
+        if (![301, 302, 303].includes(r.status) || !url) {
+          throw new Error("Artifact download link unavailable.");
         }
 
-        if (!downloadUrl) {
-          throw new Error("Artifact download link is missing.");
-        }
-
-        return jsonResponse(200, {
+        return response(200, {
           ok: true,
-          download_url: downloadUrl
+          download_url: url
         });
       }
 
-      return jsonResponse(400, {
+      return response(400, {
         error: "Invalid GET action."
       });
     }
 
-    // POST: Upload website and start a new build
     if (event.httpMethod !== "POST") {
-      return jsonResponse(405, {
-        error: "Only POST and GET requests are allowed."
+      return response(405, {
+        error: "POST or GET required."
       });
     }
 
@@ -199,7 +186,7 @@ exports.handler = async (event) => {
       event.headers?.["Content-Type"];
 
     if (!contentType) {
-      throw new Error("Request Content-Type is missing.");
+      throw new Error("Content-Type missing.");
     }
 
     const rawBody = Buffer.from(
@@ -226,60 +213,63 @@ exports.handler = async (event) => {
       typeof file.arrayBuffer !== "function" ||
       typeof file.name !== "string"
     ) {
-      throw new Error("Website file is missing or invalid.");
+      throw new Error("Website file missing.");
     }
 
     if (!["html", "zip"].includes(type)) {
       throw new Error("Invalid website type.");
     }
 
-    if (file.size > 7 * 1024 * 1024) {
-      throw new Error("Maximum upload size is 7 MB.");
+    if (file.size === 0 || file.size > 7 * 1024 * 1024) {
+      throw new Error("File must be between 1 byte and 7 MB.");
     }
 
-    if (
-      !appName ||
-      appName.length > 40 ||
-      !versionName ||
-      versionName.length > 20
-    ) {
-      throw new Error("Invalid app name or version.");
+    if (!appName || appName.length > 40) {
+      throw new Error("Invalid app name.");
     }
 
-    if (
-      !/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(packageName)
-    ) {
-      throw new Error("Invalid Android package name.");
+    if (!versionName || versionName.length > 20) {
+      throw new Error("Invalid version.");
+    }
+
+    if (!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(packageName)) {
+      throw new Error("Invalid package name.");
     }
 
     if (type === "html" && !/\.html?$/i.test(file.name)) {
-      throw new Error("Please choose an HTML file.");
+      throw new Error("Select an HTML file.");
     }
 
     if (type === "zip" && !/\.zip$/i.test(file.name)) {
-      throw new Error("Please choose a ZIP file.");
+      throw new Error("Select a ZIP file.");
     }
 
-    const content = Buffer.from(
-      await file.arrayBuffer()
-    ).toString("base64");
+    const bytes = Buffer.from(await file.arrayBuffer());
 
-    const path =
-      "build-input/" +
-      (type === "html" ? "website.html" : "website.zip");
+    if (type === "html") {
+      const html = bytes.toString("utf8");
 
-    const getUrl =
-      `${API}/repos/${OWNER}/${REPO}/contents/${path}?ref=${BRANCH}`;
+      if (!/<html[\s>]/i.test(html) &&
+          !/<!doctype html/i.test(html)) {
+        throw new Error("Selected file does not look like an HTML page.");
+      }
+    }
 
-    const oldFile = await fetch(getUrl, { headers });
+    const path = type === "html"
+      ? "build-input/website.html"
+      : "build-input/website.zip";
+
+    const old = await fetch(
+      `${API}/repos/${OWNER}/${REPO}/contents/${path}?ref=${BRANCH}`,
+      { headers }
+    );
 
     let sha;
 
-    if (oldFile.ok) {
-      const oldData = await oldFile.json();
-      sha = oldData.sha;
-    } else if (oldFile.status !== 404) {
-      throw new Error("GitHub file check failed.");
+    if (old.ok) {
+      sha = (await old.json()).sha;
+    } else if (old.status !== 404) {
+      throw new Error("Cannot check existing upload.");
     }
 
     const upload = await fetch(
@@ -292,7 +282,7 @@ exports.handler = async (event) => {
         },
         body: JSON.stringify({
           message: "Upload website for APK build",
-          content,
+          content: bytes.toString("base64"),
           branch: BRANCH,
           ...(sha ? { sha } : {})
         })
@@ -300,10 +290,10 @@ exports.handler = async (event) => {
     );
 
     if (!upload.ok) {
-      throw new Error("GitHub website upload failed.");
+      const detail = await upload.text();
+      throw new Error("GitHub upload failed: " + detail.slice(0, 300));
     }
 
-    // Record time before dispatch so the new run can be located.
     const acceptedAt = new Date().toISOString();
 
     const dispatch = await fetch(
@@ -327,18 +317,21 @@ exports.handler = async (event) => {
     );
 
     if (!dispatch.ok) {
-      throw new Error("GitHub workflow could not be started.");
+      const detail = await dispatch.text();
+      throw new Error("Workflow start failed: " + detail.slice(0, 300));
     }
 
-    return jsonResponse(200, {
+    return response(200, {
       ok: true,
-      message: "Build request accepted.",
+      message: "Website uploaded and APK build started.",
       accepted_at: acceptedAt,
-      actions_url: `https://github.com/${OWNER}/${REPO}/actions`
+      actions_url:
+        `https://github.com/${OWNER}/${REPO}/actions`
     });
 
   } catch (error) {
-    return jsonResponse(500, {
+    return response(500, {
+      ok: false,
       error: error.message || "Unexpected server error."
     });
   }
