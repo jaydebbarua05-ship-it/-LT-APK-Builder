@@ -11,6 +11,7 @@ on:
         options:
           - html
           - zip
+          - url
           - builder
 
       app_name:
@@ -28,12 +29,27 @@ on:
         required: true
         type: string
 
+      build_id:
+        description: Unique website upload ID
+        required: false
+        type: string
+
+      website_url:
+        description: HTTPS website URL
+        required: false
+        type: string
+
 permissions:
   contents: read
+
+concurrency:
+  group: apk-build-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
@@ -46,6 +62,8 @@ jobs:
           APP_NAME: ${{ inputs.app_name }}
           PACKAGE_NAME: ${{ inputs.package_name }}
           VERSION_NAME: ${{ inputs.version_name }}
+          BUILD_ID: ${{ inputs.build_id }}
+          WEBSITE_URL: ${{ inputs.website_url }}
         run: |
           set -euo pipefail
 
@@ -53,12 +71,28 @@ jobs:
           [[ "$PACKAGE_NAME" =~ ^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$ ]]
           [[ "$VERSION_NAME" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]
 
+          if [[ "$CONTENT_TYPE" != "builder" ]]; then
+            [[ "$BUILD_ID" =~ ^[a-f0-9]{32}$ ]]
+          fi
+
           case "$CONTENT_TYPE" in
-            html)
-              test -s build-input/website.html
+            html|zip)
+              test -n "$BUILD_ID"
               ;;
-            zip)
-              test -s build-input/website.zip
+            url)
+              test -n "$WEBSITE_URL"
+              python3 - <<'PY'
+          import os
+          from urllib.parse import urlparse
+
+          u = urlparse(os.environ["WEBSITE_URL"])
+
+          if u.scheme != "https" or not u.hostname:
+              raise SystemExit("Only valid HTTPS URLs are allowed")
+
+          if u.username or u.password:
+              raise SystemExit("URL credentials are not allowed")
+          PY
               ;;
             builder)
               test -s web/index.html
@@ -73,6 +107,8 @@ jobs:
         shell: bash
         env:
           CONTENT_TYPE: ${{ inputs.content_type }}
+          BUILD_ID: ${{ inputs.build_id }}
+          WEBSITE_URL: ${{ inputs.website_url }}
         run: |
           set -euo pipefail
 
@@ -80,9 +116,13 @@ jobs:
           import os
           import shutil
           import zipfile
+          import stat
+          import json
           from pathlib import Path, PurePosixPath
+          from urllib.parse import urlparse
 
           kind = os.environ["CONTENT_TYPE"]
+          build_id = os.environ.get("BUILD_ID", "")
           target = Path("app/src/main/assets/www")
 
           shutil.rmtree(target, ignore_errors=True)
@@ -94,77 +134,146 @@ jobs:
               if not (source / "index.html").is_file():
                   raise SystemExit("web/index.html missing")
 
-              shutil.copytree(
-                  source,
-                  target,
-                  dirs_exist_ok=True
-              )
+              shutil.copytree(source, target, dirs_exist_ok=True)
 
-          elif kind == "html":
-              source = Path("build-input/website.html")
+          elif kind == "url":
+              url = os.environ["WEBSITE_URL"]
+              parsed = urlparse(url)
 
-              if not source.is_file():
-                  raise SystemExit("HTML file missing")
+              if parsed.scheme != "https" or not parsed.hostname:
+                  raise SystemExit("Invalid HTTPS URL")
 
-              shutil.copy2(source, target / "index.html")
+              # This mode opens the original online website.
+              # It does not download the website for offline use.
+              html = """<!DOCTYPE html>
+          <html lang="en">
+          <head>
+          <meta charset="UTF-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <meta http-equiv="refresh" content="0;url=""" + url.replace("&", "&amp;").replace('"', "&quot;") + """">
+          <title>Opening Website</title>
+          </head>
+          <body>
+          <p>Opening website...</p>
+          <script>
+          window.location.replace(""" + json.dumps(url) + """);
+          </script>
+          </body>
+          </html>
+          """
 
-          elif kind == "zip":
-              archive = Path("build-input/website.zip")
-              temp = Path("temp-website")
+              (target / "index.html").write_text(html, encoding="utf-8")
 
-              shutil.rmtree(temp, ignore_errors=True)
-              temp.mkdir(parents=True)
+          elif kind in ("html", "zip"):
+              source_dir = Path("build-input") / build_id
 
-              with zipfile.ZipFile(archive) as z:
-                  for item in z.infolist():
-                      name = item.filename.replace("\\", "/")
-                      path = PurePosixPath(name)
+              if not source_dir.is_dir():
+                  raise SystemExit("Build upload folder not found")
 
-                      if path.is_absolute() or ".." in path.parts:
-                          raise SystemExit("Unsafe ZIP path")
+              if kind == "html":
+                  source = source_dir / "website.html"
 
-                      destination = temp.joinpath(*path.parts)
+                  if not source.is_file():
+                      raise SystemExit("HTML file missing")
+
+                  shutil.copy2(source, target / "index.html")
+
+              elif kind == "zip":
+                  archive = source_dir / "website.zip"
+                  temp = Path("temp-website")
+
+                  if not archive.is_file():
+                      raise SystemExit("ZIP file missing")
+
+                  shutil.rmtree(temp, ignore_errors=True)
+                  temp.mkdir(parents=True)
+
+                  total_size = 0
+
+                  with zipfile.ZipFile(archive) as z:
+                      for item in z.infolist():
+                          name = item.filename.replace("\\", "/")
+                          path = PurePosixPath(name)
+
+                          if path.is_absolute() or ".." in path.parts:
+                              raise SystemExit("Unsafe ZIP path")
+
+                          mode = item.external_attr >> 16
+
+                          if stat.S_ISLNK(mode):
+                              raise SystemExit("ZIP symlinks are not allowed")
+
+                          total_size += item.file_size
+
+                          if total_size > 50 * 1024 * 1024:
+                              raise SystemExit("Uncompressed ZIP exceeds 50 MB")
+
+                          destination = temp.joinpath(*path.parts)
+
+                          if item.is_dir():
+                              destination.mkdir(parents=True, exist_ok=True)
+                          else:
+                              destination.parent.mkdir(parents=True, exist_ok=True)
+
+                              with z.open(item) as src:
+                                  with open(destination, "wb") as dst:
+                                      shutil.copyfileobj(src, dst)
+
+                  indexes = [
+                      p for p in temp.rglob("*")
+                      if p.is_file()
+                      and p.name.lower() == "index.html"
+                      and "__MACOSX" not in p.parts
+                  ]
+
+                  if len(indexes) != 1:
+                      raise SystemExit(
+                          "ZIP must contain exactly one index.html"
+                      )
+
+                  root = indexes[0].parent
+
+                  for item in root.iterdir():
+                      destination = target / item.name
 
                       if item.is_dir():
-                          destination.mkdir(
-                              parents=True,
-                              exist_ok=True
+                          shutil.copytree(
+                              item,
+                              destination,
+                              dirs_exist_ok=True
                           )
                       else:
-                          destination.parent.mkdir(
-                              parents=True,
-                              exist_ok=True
+                          shutil.copy2(item, destination)
+
+          # Add separately uploaded images.
+          if kind != "builder":
+              image_dir = Path("build-input") / build_id / "images"
+
+              if image_dir.is_dir():
+                  destination = target / "images"
+                  destination.mkdir(parents=True, exist_ok=True)
+
+                  for image in image_dir.iterdir():
+                      if not image.is_file():
+                          continue
+
+                      if image.suffix.lower() not in (
+                          ".png", ".jpg", ".jpeg", ".webp",
+                          ".gif", ".svg", ".avif"
+                      ):
+                          raise SystemExit(
+                              "Unsupported image type: " + image.name
                           )
 
-                          with z.open(item) as src:
-                              with open(destination, "wb") as dst:
-                                  shutil.copyfileobj(src, dst)
+                      output = destination / image.name
 
-              indexes = [
-                  p for p in temp.rglob("*")
-                  if p.is_file()
-                  and p.name.lower() == "index.html"
-                  and "__MACOSX" not in p.parts
-              ]
+                      if output.exists():
+                          raise SystemExit(
+                              "Image filename conflicts with website: " +
+                              image.name
+                          )
 
-              if len(indexes) != 1:
-                  raise SystemExit(
-                      "ZIP must contain exactly one index.html"
-                  )
-
-              root = indexes[0].parent
-
-              for item in root.iterdir():
-                  destination = target / item.name
-
-                  if item.is_dir():
-                      shutil.copytree(
-                          item,
-                          destination,
-                          dirs_exist_ok=True
-                      )
-                  else:
-                      shutil.copy2(item, destination)
+                      shutil.copy2(image, output)
 
           if not (target / "index.html").is_file():
               raise SystemExit("Website index.html missing")
@@ -226,7 +335,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
           test -s app/src/main/AndroidManifest.xml
+
           python3 - <<'PY'
           import xml.etree.ElementTree as ET
           ET.parse("app/src/main/AndroidManifest.xml")
@@ -266,7 +377,9 @@ jobs:
 
           DEST="app/build/outputs/apk/debug/${SAFE_NAME}-${SAFE_VERSION}.apk"
 
-          mv "$APK" "$DEST"
+          if [[ "$APK" != "$DEST" ]]; then
+            mv "$APK" "$DEST"
+          fi
 
           echo "APK created:"
           ls -lh "$DEST"
