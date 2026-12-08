@@ -60,7 +60,9 @@ a{color:#65d6ff;word-break:break-all}
 </div>
 
 <script>
-const FUNCTION_URL = "/.netlify/functions/build";
+const FUNCTION_URL = location.protocol === "file:"
+  ? "https://lt-apk-builder-8ihx.netlify.app/.netlify/functions/build"
+  : "/.netlify/functions/build";
 let pollTimer = null;
 let acceptedAt = "";
 
