@@ -1,12 +1,9 @@
 
 <?xml version="1.0" encoding="utf-8"?>
-
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Internet Permission -->
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- App Configuration -->
     <application
         android:allowBackup="true"
         android:label="LT APK Builder PRO"
@@ -15,7 +12,6 @@
         android:hardwareAccelerated="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
 
-        <!-- Main Activity -->
         <activity
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
