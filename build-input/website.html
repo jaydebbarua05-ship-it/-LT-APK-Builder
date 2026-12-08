@@ -1,52 +1,304 @@
 
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>LT APK Builder PRO Test</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>LT APK Builder PRO</title>
+
 <style>
+:root{color-scheme:dark}
 *{box-sizing:border-box}
 body{
-  margin:0;
-  font-family:Arial,sans-serif;
-  background:#101827;
-  color:white;
+  margin:0;background:#0b1220;color:#eef3ff;
+  font:15px Arial,sans-serif;padding:18px
+}
+.wrap{max-width:720px;margin:auto}
+.hero,.panel{
+  background:#121e31;border:1px solid #263750;
+  border-radius:18px;padding:20px;margin-bottom:16px
+}
+.hero{
   text-align:center;
-  padding:30px 18px;
+  background:linear-gradient(135deg,#142b49,#172238)
 }
-.container{
-  max-width:500px;
-  margin:50px auto;
-  padding:30px 20px;
-  background:#1e293b;
-  border-radius:18px;
+h1{margin:0 0 8px;font-size:27px}
+.muted{color:#a9bad2;line-height:1.5}
+.panel h2{font-size:18px;margin:0 0 16px}
+.field{margin:14px 0}
+label{display:block;margin-bottom:7px;font-weight:700}
+input,select{
+  width:100%;padding:13px;border:1px solid #3a4d68;
+  border-radius:10px;background:#0b1525;color:white;font-size:15px
 }
-h1{color:#38bdf8}
-button{
-  background:#0ea5e9;
-  color:white;
-  border:0;
-  padding:14px 25px;
-  border-radius:10px;
-  font-size:16px;
+input[type=file]{padding:10px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.btn{
+  width:100%;padding:15px;border:0;border-radius:11px;
+  background:#2878f0;color:white;font-size:16px;
+  font-weight:700;cursor:pointer
 }
-#message{margin-top:20px;color:#4ade80}
+.btn:disabled{opacity:.55;cursor:wait}
+.status{
+  padding:13px;border-radius:10px;background:#0b1525;
+  color:#c9d8ed;white-space:pre-wrap;line-height:1.5;
+  overflow-wrap:anywhere
+}
+.status a{color:#7cc4ff}
+.preview{
+  width:76px;height:76px;object-fit:cover;
+  border-radius:14px;border:1px solid #40536d;
+  display:none;margin-top:10px
+}
+.small{font-size:12px;color:#9fb1ca;line-height:1.5}
+@media(max-width:560px){
+  .row{grid-template-columns:1fr}
+  body{padding:12px}
+  .hero,.panel{padding:16px}
+}
 </style>
 </head>
+
 <body>
-<div class="container">
+<main class="wrap">
+
+<header class="hero">
   <h1>LT APK Builder PRO</h1>
-  <p>My First Test Android App</p>
-  <p>APK Builder is working!</p>
-  <button onclick="showMessage()">TEST BUTTON</button>
-  <div id="message"></div>
-</div>
+  <div class="muted">
+    Create an Android APK from your HTML or ZIP website
+  </div>
+</header>
+
+<section class="panel">
+  <h2>1. Website files</h2>
+
+  <div class="field">
+    <label for="type">Website type</label>
+    <select id="type">
+      <option value="html">Single HTML file</option>
+      <option value="zip">ZIP website</option>
+    </select>
+  </div>
+
+  <div class="field">
+    <label for="sitefile">Select website file</label>
+    <input id="sitefile" type="file">
+  </div>
+
+  <div class="small">
+    ZIP websites should contain index.html in the ZIP root
+    or inside one top-level folder. Maximum 7 MB.
+  </div>
+</section>
+
+<section class="panel">
+  <h2>2. App settings</h2>
+
+  <div class="field">
+    <label for="appname">App name</label>
+    <input id="appname" maxlength="40"
+      value="My Website App" placeholder="My Android App">
+  </div>
+
+  <div class="row">
+    <div class="field">
+      <label for="package">Package name</label>
+      <input id="package" value="com.example.myapp"
+        placeholder="com.example.myapp">
+    </div>
+
+    <div class="field">
+      <label for="version">Version name</label>
+      <input id="version" value="1.0" maxlength="20">
+    </div>
+  </div>
+
+  <div class="field">
+    <label for="iconfile">App icon (optional PNG/JPG)</label>
+    <input id="iconfile" type="file"
+      accept="image/png,image/jpeg">
+    <img id="preview" class="preview" alt="Icon preview">
+  </div>
+
+  <p class="small">
+    Icon upload currently provides a preview only.
+    Automatic icon replacement must also be implemented
+    in the Android build workflow.
+  </p>
+</section>
+
+<section class="panel">
+  <h2>3. Build APK</h2>
+
+  <button id="build" class="btn" type="button">
+    BUILD APK
+  </button>
+
+  <div id="status" class="status" style="margin-top:14px">
+    Ready. Upload your website to begin.
+  </div>
+</section>
+
+<footer class="small" style="text-align:center">
+  LT APK Builder PRO
+</footer>
+
+</main>
+
 <script>
-function showMessage(){
-  document.getElementById("message").textContent =
-    "Success! Your HTML app is running.";
-}
+const $ = id => document.getElementById(id);
+
+// New Netlify Function URL
+const BUILD_API =
+  "https://lt-apk-builder-8ihx.netlify.app/.netlify/functions/build";
+
+// Clear selected file when website type changes
+$("type").addEventListener("change", () => {
+  $("sitefile").value = "";
+});
+
+// App icon preview
+$("iconfile").addEventListener("change", () => {
+  const file = $("iconfile").files[0];
+
+  if (!file) {
+    $("preview").style.display = "none";
+    $("preview").removeAttribute("src");
+    return;
+  }
+
+  if (!["image/png", "image/jpeg"].includes(file.type)) {
+    $("iconfile").value = "";
+    $("preview").style.display = "none";
+    $("status").textContent =
+      "Please choose a PNG or JPG icon.";
+    return;
+  }
+
+  const url = URL.createObjectURL(file);
+  $("preview").src = url;
+  $("preview").style.display = "block";
+});
+
+// Build APK
+$("build").addEventListener("click", async () => {
+
+  const file = $("sitefile").files[0];
+  const type = $("type").value;
+  const appName = $("appname").value.trim();
+  const pkg = $("package").value.trim();
+  const version = $("version").value.trim();
+
+  if (!file) {
+    $("status").textContent =
+      "Please select an HTML or ZIP website file.";
+    return;
+  }
+
+  if (file.size > 7 * 1024 * 1024) {
+    $("status").textContent =
+      "File is larger than 7 MB.";
+    return;
+  }
+
+  if (type === "html" && !/\.html?$/i.test(file.name)) {
+    $("status").textContent =
+      "Please select an HTML file.";
+    return;
+  }
+
+  if (type === "zip" && !/\.zip$/i.test(file.name)) {
+    $("status").textContent =
+      "Please select a ZIP file.";
+    return;
+  }
+
+  if (!appName || !version ||
+      !/^([a-zA-Z][a-zA-Z0-9_]*)(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(pkg)) {
+    $("status").textContent =
+      "Enter an app name, version, and valid package name.";
+    return;
+  }
+
+  const button = $("build");
+  button.disabled = true;
+  button.textContent = "PLEASE WAIT...";
+  $("status").textContent =
+    "Uploading website and starting GitHub Actions...";
+
+  try {
+    const formData = new FormData();
+
+    formData.append("website", file);
+    formData.append("content_type", type);
+    formData.append("app_name", appName);
+    formData.append("package_name", pkg);
+    formData.append("version_name", version);
+
+    const response = await fetch(BUILD_API, {
+      method: "POST",
+      body: formData
+    });
+
+    const responseText = await response.text();
+    let data = {};
+
+    try {
+      data = JSON.parse(responseText);
+    } catch {
+      throw new Error(
+        "Server returned an invalid response. HTTP " +
+        response.status
+      );
+    }
+
+    if (!response.ok) {
+      throw new Error(
+        data.error || "Build request failed. HTTP " +
+        response.status
+      );
+    }
+
+    const actionsUrl = data.actions_url || data.run_url;
+
+    $("status").textContent =
+      "Build request accepted.\n";
+
+    if (actionsUrl) {
+      const link = document.createElement("a");
+      link.href = actionsUrl;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = "Open GitHub Actions";
+
+      $("status").appendChild(link);
+
+      $("status").appendChild(
+        document.createTextNode(
+          "\nWhen the workflow finishes, download the APK from its Artifacts section."
+        )
+      );
+    } else {
+      $("status").appendChild(
+        document.createTextNode(
+          "Check GitHub Actions for the build status."
+        )
+      );
+    }
+
+  } catch (error) {
+    $("status").textContent =
+      "Build Error: " + error.message +
+      "\nPlease check your internet connection and Netlify Function logs.";
+
+  } finally {
+    button.disabled = false;
+    button.textContent = "BUILD APK";
+  }
+});
 </script>
+
 </body>
 </html>
