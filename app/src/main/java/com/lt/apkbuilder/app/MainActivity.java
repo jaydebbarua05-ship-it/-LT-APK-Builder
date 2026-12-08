@@ -1,3 +1,4 @@
+
 package com.lt.apkbuilder.app;
 
 import android.app.Activity;
@@ -72,7 +73,10 @@ public class MainActivity extends Activity {
             }
         });
 
-        webView.loadUrl("file:///android_asset/index.html");
+        // Load website extracted from the uploaded ZIP
+        webView.loadUrl(
+                "file:///android_asset/www/index.html"
+        );
     }
 
     @Override
@@ -125,4 +129,4 @@ public class MainActivity extends Activity {
 
         super.onDestroy();
     }
-} 
+}
