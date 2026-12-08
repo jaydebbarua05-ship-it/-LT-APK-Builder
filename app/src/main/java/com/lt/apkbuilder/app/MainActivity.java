@@ -11,6 +11,7 @@ import android.webkit.ValueCallback;
 import android.content.Intent;
 import android.net.Uri;
 import android.content.ActivityNotFoundException;
+import android.webkit.WebResourceRequest;
 
 public class MainActivity extends Activity {
 
@@ -32,10 +33,6 @@ public class MainActivity extends Activity {
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(true);
         settings.setAllowContentAccess(true);
-
-        settings.setJavaScriptCanOpenWindowsAutomatically(false);
-        settings.setAllowFileAccessFromFileURLs(false);
-        settings.setAllowUniversalAccessFromFileURLs(false);
 
         webView.setWebViewClient(new WebViewClient());
 
@@ -60,12 +57,9 @@ public class MainActivity extends Activity {
                             intent,
                             FILE_CHOOSER_REQUEST
                     );
-
                 } catch (ActivityNotFoundException e) {
-
                     fileCallback.onReceiveValue(null);
                     fileCallback = null;
-
                     return false;
                 }
 
@@ -73,9 +67,9 @@ public class MainActivity extends Activity {
             }
         });
 
-        // Load website extracted from the uploaded ZIP
+        // Open the live Netlify website
         webView.loadUrl(
-                "file:///android_asset/www/index.html"
+                "https://lt-apk-builder-8ihx.netlify.app/"
         );
     }
 
@@ -88,7 +82,6 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
 
         if (requestCode == FILE_CHOOSER_REQUEST) {
-
             if (fileCallback != null) {
 
                 Uri[] results = null;
@@ -106,7 +99,6 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-
         if (webView != null && webView.canGoBack()) {
             webView.goBack();
         } else {
@@ -116,7 +108,6 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-
         if (fileCallback != null) {
             fileCallback.onReceiveValue(null);
             fileCallback = null;
