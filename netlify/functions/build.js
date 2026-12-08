@@ -32,14 +32,12 @@ function ghHeaders(token) {
   };
 }
 
-function result(state, message, extra = {}) {
-  return {
-    ok: true,
-    state,
-    status: state,
-    message,
-    ...extra
-  };
+function safePackageName(value) {
+  return /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(value);
+}
+
+function validVersion(value) {
+  return /^\d+(\.\d+){0,2}$/.test(value);
 }
 
 exports.handler = async (event) => {
@@ -55,7 +53,6 @@ exports.handler = async (event) => {
     if (!["GET", "POST"].includes(event.httpMethod)) {
       return response(405, {
         ok: false,
-        error: "POST or GET required.",
         message: "POST or GET required."
       });
     }
@@ -78,7 +75,7 @@ exports.handler = async (event) => {
         if (!Number.isFinite(sinceTime)) {
           return response(400, {
             ok: false,
-            error: "Valid since timestamp required."
+            message: "Valid since timestamp required."
           });
         }
 
@@ -102,26 +99,29 @@ exports.handler = async (event) => {
           )[0];
 
         if (!run) {
-          return response(200, result(
-            "waiting",
-            "Waiting for build..."
-          ));
+          return response(200, {
+            ok: true,
+            status: "waiting",
+            message: "Waiting for build..."
+          });
         }
 
         if (run.status !== "completed") {
-          return response(200, result(
-            run.status,
-            "APK is building...",
-            { run_url: run.html_url }
-          ));
+          return response(200, {
+            ok: true,
+            status: run.status,
+            message: "APK is building...",
+            run_url: run.html_url
+          });
         }
 
         if (run.conclusion !== "success") {
-          return response(200, result(
-            "failed",
-            "Build failed. Open GitHub Actions to see the error.",
-            { run_url: run.html_url }
-          ));
+          return response(200, {
+            ok: true,
+            status: "failed",
+            message: "Build failed.",
+            run_url: run.html_url
+          });
         }
 
         const ar = await fetch(
@@ -140,23 +140,22 @@ exports.handler = async (event) => {
         );
 
         if (!artifact) {
-          return response(200, result(
-            "failed",
-            "APK artifact not found.",
-            { run_url: run.html_url }
-          ));
+          return response(200, {
+            ok: true,
+            status: "failed",
+            message: "APK artifact not found.",
+            run_url: run.html_url
+          });
         }
 
-        return response(200, result(
-          "success",
-          "APK ready.",
-          {
-            run_id: run.id,
-            run_url: run.html_url,
-            artifact_id: artifact.id,
-            artifact_name: artifact.name
-          }
-        ));
+        return response(200, {
+          ok: true,
+          status: "success",
+          message: "APK ready.",
+          run_id: run.id,
+          run_url: run.html_url,
+          artifact_id: artifact.id
+        });
       }
 
       if (params.action === "download") {
@@ -165,7 +164,7 @@ exports.handler = async (event) => {
         if (!/^\d+$/.test(id)) {
           return response(400, {
             ok: false,
-            error: "Invalid artifact ID."
+            message: "Invalid artifact ID."
           });
         }
 
@@ -191,11 +190,11 @@ exports.handler = async (event) => {
 
       return response(400, {
         ok: false,
-        error: "Invalid GET action."
+        message: "Invalid GET action."
       });
     }
 
-    // WEBSITE UPLOAD AND BUILD
+    // WEBSITE UPLOAD
     const contentType =
       event.headers?.["content-type"] ||
       event.headers?.["Content-Type"];
@@ -218,62 +217,109 @@ exports.handler = async (event) => {
 
     const form = await request.formData();
 
-    const file = form.get("website");
     const type = String(form.get("content_type") || "");
     const appName = String(form.get("app_name") || "").trim();
     const packageName = String(form.get("package_name") || "").trim();
     const versionName = String(form.get("version_name") || "").trim();
 
-    if (
-      !file ||
-      typeof file.arrayBuffer !== "function" ||
-      typeof file.name !== "string"
-    ) {
-      throw new Error("Website file missing.");
-    }
+    const allowedTypes = ["html", "code", "zip", "url"];
 
-    if (!["html", "zip"].includes(type)) {
+    if (!allowedTypes.includes(type)) {
       throw new Error("Invalid website type.");
-    }
-
-    if (file.size === 0 || file.size > 7 * 1024 * 1024) {
-      throw new Error("File must be between 1 byte and 7 MB.");
     }
 
     if (!appName || appName.length > 40) {
       throw new Error("Invalid app name.");
     }
 
-    if (!versionName || versionName.length > 20) {
-      throw new Error("Invalid version.");
-    }
-
-    if (!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(packageName)) {
+    if (!safePackageName(packageName)) {
       throw new Error("Invalid package name.");
     }
 
-    if (type === "html" && !/\.html?$/i.test(file.name)) {
-      throw new Error("Select an HTML file.");
+    if (!validVersion(versionName) || versionName.length > 20) {
+      throw new Error("Invalid version.");
     }
 
-    if (type === "zip" && !/\.zip$/i.test(file.name)) {
-      throw new Error("Select a ZIP file.");
-    }
+    let fileBytes;
+    let fileName;
 
-    const bytes = Buffer.from(await file.arrayBuffer());
+    if (type === "html" || type === "zip") {
+      const file = form.get("website");
 
-    if (type === "html") {
-      const html = bytes.toString("utf8");
+      if (!file || typeof file.arrayBuffer !== "function") {
+        throw new Error("Website file missing.");
+      }
 
-      if (!/<html[\s>]/i.test(html) &&
-          !/<!doctype html/i.test(html)) {
-        throw new Error("Selected file does not look like an HTML page.");
+      if (file.size === 0 || file.size > 7 * 1024 * 1024) {
+        throw new Error("File must be between 1 byte and 7 MB.");
+      }
+
+      fileName = file.name || "";
+
+      if (type === "html" && !/\.html?$/i.test(fileName)) {
+        throw new Error("Select an HTML file.");
+      }
+
+      if (type === "zip" && !/\.zip$/i.test(fileName)) {
+        throw new Error("Select a ZIP file.");
+      }
+
+      fileBytes = Buffer.from(await file.arrayBuffer());
+
+      if (type === "html") {
+        const html = fileBytes.toString("utf8");
+
+        if (!/<html[\s>]/i.test(html) &&
+            !/<!doctype html/i.test(html)) {
+          throw new Error("Invalid HTML document.");
+        }
       }
     }
 
-    const path = type === "html"
-      ? "build-input/website.html"
-      : "build-input/website.zip";
+    if (type === "code") {
+      const html = String(form.get("html_code") || "");
+
+      if (!html.trim() || html.length > 5 * 1024 * 1024) {
+        throw new Error("HTML code is empty or too large.");
+      }
+
+      if (!/<html[\s>]/i.test(html) &&
+          !/<!doctype html/i.test(html)) {
+        throw new Error("Invalid HTML code.");
+      }
+
+      fileBytes = Buffer.from(html, "utf8");
+      fileName = "website.html";
+    }
+
+    if (type === "url") {
+      const websiteUrl = String(form.get("website_url") || "").trim();
+
+      let parsed;
+
+      try {
+        parsed = new URL(websiteUrl);
+      } catch {
+        throw new Error("Invalid website URL.");
+      }
+
+      if (parsed.protocol !== "https:") {
+        throw new Error("Only HTTPS website URLs are allowed.");
+      }
+
+      if (parsed.username || parsed.password) {
+        throw new Error("URL credentials are not allowed.");
+      }
+
+      return response(400, {
+        ok: false,
+        message: "URL packaging is not enabled yet. It needs a separate secure website download step in the GitHub workflow."
+      });
+    }
+
+    const path = type === "zip"
+      ? "build-input/website.zip"
+      : "build-input/website.html";
 
     const old = await fetch(
       `${API}/repos/${OWNER}/${REPO}/contents/${path}?ref=${BRANCH}`,
@@ -298,7 +344,7 @@ exports.handler = async (event) => {
         },
         body: JSON.stringify({
           message: "Upload website for APK build",
-          content: bytes.toString("base64"),
+          content: fileBytes.toString("base64"),
           branch: BRANCH,
           ...(sha ? { sha } : {})
         })
@@ -306,10 +352,7 @@ exports.handler = async (event) => {
     );
 
     if (!upload.ok) {
-      const detail = await upload.text();
-      throw new Error(
-        "GitHub upload failed: " + detail.slice(0, 300)
-      );
+      throw new Error("GitHub website upload failed.");
     }
 
     const acceptedAt = new Date().toISOString();
@@ -325,7 +368,7 @@ exports.handler = async (event) => {
         body: JSON.stringify({
           ref: BRANCH,
           inputs: {
-            content_type: type,
+            content_type: type === "code" ? "html" : type,
             app_name: appName,
             package_name: packageName,
             version_name: versionName
@@ -335,24 +378,19 @@ exports.handler = async (event) => {
     );
 
     if (!dispatch.ok) {
-      const detail = await dispatch.text();
-      throw new Error(
-        "Workflow start failed: " + detail.slice(0, 300)
-      );
+      throw new Error("GitHub workflow start failed.");
     }
 
     return response(200, {
       ok: true,
       message: "Website uploaded and APK build started.",
       accepted_at: acceptedAt,
-      actions_url:
-        `https://github.com/${OWNER}/${REPO}/actions`
+      actions_url: `https://github.com/${OWNER}/${REPO}/actions`
     });
 
   } catch (error) {
     return response(500, {
       ok: false,
-      error: error.message || "Unexpected server error.",
       message: error.message || "Unexpected server error."
     });
   }
