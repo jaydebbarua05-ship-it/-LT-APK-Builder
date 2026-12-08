@@ -8,22 +8,17 @@ android {
     compileSdk 35
 
     defaultConfig {
-        applicationId project.findProperty("APP_PACKAGE")
-                ?: 'com.lt.apkbuilder.app'
-
+        applicationId 'com.lt.apkbuilder.pro'
         minSdk 23
         targetSdk 35
-
         versionCode 1
-        versionName project.findProperty("APP_VERSION")
-                ?: '1.0'
+        versionName '1.0'
     }
 
     buildTypes {
         release {
             minifyEnabled false
         }
-
         debug {
             minifyEnabled false
         }
