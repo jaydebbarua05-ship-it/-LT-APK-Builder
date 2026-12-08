@@ -6,41 +6,94 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#101827">
 <title>LT APK Builder PRO</title>
+
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:18px;background:#101827;color:#fff;font-family:Arial,sans-serif}
-.container{max-width:600px;margin:auto}
-h1{font-size:27px;text-align:center;color:#65d6ff}
-.card{background:#1c293b;padding:18px;border-radius:14px;margin:15px 0}
+body{
+ margin:0;padding:16px;background:#101827;
+ color:#fff;font-family:Arial,sans-serif
+}
+.container{max-width:650px;margin:auto}
+h1{text-align:center;color:#65d6ff;font-size:27px}
+.subtitle{text-align:center;color:#c4d3e5}
+.card{
+ background:#1c293b;padding:18px;
+ border-radius:14px;margin:16px 0
+}
 label{display:block;margin:15px 0 7px;font-weight:bold}
-input,select{width:100%;padding:13px;border:1px solid #43536b;border-radius:8px;background:#101827;color:white;font-size:15px}
-button{width:100%;padding:15px;border:0;border-radius:9px;background:#087fe5;color:white;font-size:17px;font-weight:bold;margin-top:18px}
+input,select,textarea{
+ width:100%;padding:13px;border:1px solid #43536b;
+ border-radius:8px;background:#101827;color:white;
+ font-size:15px
+}
+textarea{min-height:180px;resize:vertical}
+button{
+ width:100%;padding:15px;border:0;border-radius:9px;
+ background:#087fe5;color:white;font-size:16px;
+ font-weight:bold;margin-top:15px
+}
 button:disabled{opacity:.5}
-small{color:#b8c8d8}
-#status{white-space:pre-wrap;line-height:1.6;margin-top:15px}
+small{color:#b8c8d8;line-height:1.6}
+.hidden{display:none}
+#status{white-space:pre-wrap;line-height:1.6}
 a{color:#65d6ff;word-break:break-all}
+.note{color:#ffd479;font-size:13px}
 </style>
 </head>
+
 <body>
 <div class="container">
+
 <h1>LT APK Builder PRO</h1>
-<p style="text-align:center">Create an Android APK from your HTML or ZIP website.</p>
+<p class="subtitle">Create Android APK from your website</p>
 
 <div class="card">
-<h3>1. Website Files</h3>
+<h3>1. Select Website Source</h3>
+
 <label>Website Type</label>
 <select id="type">
-<option value="html">Single HTML File</option>
-<option value="zip">ZIP Website</option>
+ <option value="html">Single HTML File</option>
+ <option value="zip">ZIP Website</option>
+ <option value="code">HTML Code</option>
+ <option value="url">Website URL</option>
 </select>
 
-<label>Select Website File</label>
-<input id="website" type="file" accept=".html,.htm">
-<small>ZIP website must contain index.html. Maximum 7 MB.</small>
+<div id="fileSection">
+ <label>Select Website File</label>
+ <input id="website" type="file" accept=".html,.htm">
+ <small id="fileHelp">Select your HTML file.</small>
+</div>
+
+<div id="codeSection" class="hidden">
+ <label>Paste HTML Code</label>
+ <textarea id="htmlCode"
+ placeholder="Paste your complete HTML code here..."></textarea>
+</div>
+
+<div id="urlSection" class="hidden">
+ <label>Website URL</label>
+ <input id="websiteUrl" type="url"
+ placeholder="https://example.com">
+ <small>Enter the complete HTTPS website address.</small>
+</div>
 </div>
 
 <div class="card">
-<h3>2. App Settings</h3>
+<h3>2. Website Images</h3>
+
+<label>Select Images</label>
+<input id="images" type="file" accept="image/*" multiple>
+
+<small>
+You can select multiple images. If your HTML uses image filenames,
+the filenames must match the uploaded images.
+</small>
+<p id="imageInfo" class="note">No images selected.</p>
+</div>
+
+<div class="card">
+<h3>3. App Settings</h3>
+
 <label>App Name</label>
 <input id="appName" placeholder="My Website App" maxlength="40">
 
@@ -52,155 +105,258 @@ a{color:#65d6ff;word-break:break-all}
 </div>
 
 <button id="buildBtn" onclick="startBuild()">BUILD APK</button>
+
 <div class="card">
-<h3>Build Status</h3>
-<div id="status">Ready. Select your website file to begin.</div>
+<h3>4. Build Status</h3>
+<div id="status">Ready. Select your website source.</div>
 <div id="download"></div>
 </div>
+
 </div>
 
 <script>
 const FUNCTION_URL = "/.netlify/functions/build";
-let pollTimer = null;
-let acceptedAt = "";
 
 const $ = id => document.getElementById(id);
 
-$("type").addEventListener("change", () => {
-  $("website").value = "";
-  $("website").accept =
-    $("type").value === "zip" ? ".zip" : ".html,.htm";
-});
+let pollTimer = null;
+let acceptedAt = "";
 
-function show(message) {
-  $("status").textContent = message;
+function show(message){
+ $("status").textContent = message;
 }
 
-async function startBuild() {
-  const file = $("website").files[0];
-  const appName = $("appName").value.trim();
-  const packageName = $("packageName").value.trim();
-  const versionName = $("versionName").value.trim();
-  const type = $("type").value;
+function updateSource(){
+ const type = $("type").value;
 
-  if (!file || !appName || !packageName || !versionName) {
-    show("Please fill all fields and select a website file.");
-    return;
+ $("fileSection").classList.toggle(
+  "hidden", type !== "html" && type !== "zip"
+ );
+
+ $("codeSection").classList.toggle(
+  "hidden", type !== "code"
+ );
+
+ $("urlSection").classList.toggle(
+  "hidden", type !== "url"
+ );
+
+ $("website").value = "";
+
+ if(type === "zip"){
+  $("website").accept = ".zip";
+  $("fileHelp").textContent =
+   "ZIP must contain index.html and its website assets.";
+ }else{
+  $("website").accept = ".html,.htm";
+  $("fileHelp").textContent =
+   "Select a single HTML file.";
+ }
+}
+
+$("type").addEventListener("change", updateSource);
+
+$("images").addEventListener("change",()=>{
+ const files = [...$("images").files];
+ const total = files.reduce((sum,file)=>sum+file.size,0);
+
+ $("imageInfo").textContent =
+  files.length + " image(s) selected. Total size: " +
+  (total / 1024 / 1024).toFixed(2) + " MB";
+});
+
+function validateSettings(){
+ const appName = $("appName").value.trim();
+ const packageName = $("packageName").value.trim();
+ const versionName = $("versionName").value.trim();
+
+ if(!appName || appName.length > 40){
+  throw new Error("Enter a valid App Name (maximum 40 characters).");
+ }
+
+ if(!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$/.test(packageName)){
+  throw new Error("Invalid Package Name. Example: com.example.myapp");
+ }
+
+ if(!/^\d+(\.\d+){0,2}$/.test(versionName)){
+  throw new Error("Enter a valid Version Name, for example 1.0");
+ }
+
+ return {appName,packageName,versionName};
+}
+
+async function startBuild(){
+ clearTimeout(pollTimer);
+
+ const type = $("type").value;
+
+ try{
+  const settings = validateSettings();
+  const form = new FormData();
+
+  form.append("content_type",type);
+  form.append("app_name",settings.appName);
+  form.append("package_name",settings.packageName);
+  form.append("version_name",settings.versionName);
+
+  if(type === "html" || type === "zip"){
+   const file = $("website").files[0];
+
+   if(!file) throw new Error("Please select your website file.");
+
+   if(file.size === 0 || file.size > 7*1024*1024){
+    throw new Error("Website file must be between 1 byte and 7 MB.");
+   }
+
+   if(type === "html" && !/\.(html|htm)$/i.test(file.name)){
+    throw new Error("Please select an HTML file.");
+   }
+
+   if(type === "zip" && !/\.zip$/i.test(file.name)){
+    throw new Error("Please select a ZIP file.");
+   }
+
+   form.append("website",file);
   }
 
-  if (file.size > 7 * 1024 * 1024) {
-    show("File is larger than 7 MB.");
-    return;
+  if(type === "code"){
+   const code = $("htmlCode").value.trim();
+
+   if(!code) throw new Error("Please paste your HTML code.");
+
+   if(code.length > 5*1024*1024){
+    throw new Error("HTML code is too large.");
+   }
+
+   if(!/<html[\s>]/i.test(code) && !/<!doctype html/i.test(code)){
+    throw new Error("Please enter a complete HTML document.");
+   }
+
+   form.append("html_code",code);
   }
 
-  if (type === "zip" && !file.name.toLowerCase().endsWith(".zip")) {
-    show("Please select a ZIP file.");
-    return;
+  if(type === "url"){
+   const url = $("websiteUrl").value.trim();
+
+   let parsed;
+   try{parsed = new URL(url);}
+   catch{throw new Error("Please enter a valid website URL.");}
+
+   if(parsed.protocol !== "https:"){
+    throw new Error("Only HTTPS website URLs are allowed.");
+   }
+
+   form.append("website_url",url);
   }
 
-  if (type === "html" &&
-      !/\.(html|htm)$/i.test(file.name)) {
-    show("Please select an HTML file.");
-    return;
+  const images = [...$("images").files];
+  let imageSize = 0;
+
+  for(const file of images){
+   if(!file.type.startsWith("image/")){
+    throw new Error("Only image files are allowed.");
+   }
+
+   imageSize += file.size;
+   form.append("images",file);
   }
 
-  if (!/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(packageName)) {
-    show("Invalid Package Name. Example: com.example.myapp");
-    return;
-  }
-
-  if (!/^\d+(\.\d+){0,2}$/.test(versionName)) {
-    show("Enter a valid version, for example 1.0");
-    return;
+  if(imageSize > 7*1024*1024){
+   throw new Error("Total image size must not exceed 7 MB.");
   }
 
   $("buildBtn").disabled = true;
-  $("download").textContent = "";
+  $("download").replaceChildren();
   show("Uploading website and starting APK build...");
 
-  try {
-    const form = new FormData();
-    form.append("website", file);
-    form.append("content_type", type);
-    form.append("app_name", appName);
-    form.append("package_name", packageName);
-    form.append("version_name", versionName);
+  const response = await fetch(FUNCTION_URL,{
+   method:"POST",
+   body:form
+  });
 
-    const response = await fetch(FUNCTION_URL, {
-      method: "POST",
-      body: form
-    });
+  const data = await response.json();
 
-    const data = await response.json();
-
-    if (!response.ok || !data.ok) {
-      throw new Error(data.message || "Build request failed.");
-    }
-
-    acceptedAt = data.accepted_at;
-    show("Build request submitted!\nChecking build status...");
-
-    if (data.actions_url) {
-      $("download").innerHTML =
-        '<p><a href="' + data.actions_url +
-        '" target="_blank" rel="noopener">Open GitHub Actions</a></p>';
-    }
-
-    pollStatus();
-  } catch (error) {
-    show("Error: " + error.message);
-    $("buildBtn").disabled = false;
+  if(!response.ok || !data.ok){
+   throw new Error(data.message || "Build request failed.");
   }
+
+  acceptedAt = data.accepted_at;
+
+  show("Build request submitted!\nChecking build status...");
+
+  if(data.actions_url){
+   const link = document.createElement("a");
+   link.href = data.actions_url;
+   link.target = "_blank";
+   link.rel = "noopener";
+   link.textContent = "Open GitHub Actions";
+   $("download").append(link);
+  }
+
+  pollStatus();
+
+ }catch(error){
+  show("Error: " + error.message);
+  $("buildBtn").disabled = false;
+ }
 }
 
-async function pollStatus() {
-  try {
-    const url = FUNCTION_URL +
-      "?action=status&since=" + encodeURIComponent(acceptedAt);
+async function pollStatus(){
+ try{
+  const url = FUNCTION_URL +
+   "?action=status&since=" + encodeURIComponent(acceptedAt);
 
-    const response = await fetch(url);
-    const data = await response.json();
+  const response = await fetch(url);
+  const data = await response.json();
 
-    if (!response.ok || !data.ok) {
-      throw new Error(data.message || "Could not check build status.");
-    }
-
-    show("Build Status: " + (data.status || "waiting"));
-
-    if (data.status === "success" && data.artifact_id) {
-      show("APK build completed successfully!");
-      const downloadResponse = await fetch(
-        FUNCTION_URL + "?action=download&artifact_id=" +
-        encodeURIComponent(data.artifact_id)
-      );
-      const downloadData = await downloadResponse.json();
-
-      if (!downloadResponse.ok || !downloadData.ok ||
-          !downloadData.download_url) {
-        throw new Error("APK download link is not available.");
-      }
-
-      $("download").innerHTML =
-        '<p><a href="' + downloadData.download_url +
-        '" target="_blank" rel="noopener">Download APK Artifact</a></p>' +
-        '<small>GitHub may require login to download the artifact.</small>';
-
-      $("buildBtn").disabled = false;
-      return;
-    }
-
-    if (data.status === "failed" || data.status === "cancelled") {
-      show("Build " + data.status + ". Open GitHub Actions to see the error.");
-      $("buildBtn").disabled = false;
-      return;
-    }
-
-    pollTimer = setTimeout(pollStatus, 7000);
-  } catch (error) {
-    show("Status check error: " + error.message);
-    $("buildBtn").disabled = false;
+  if(!response.ok || !data.ok){
+   throw new Error(data.message || "Could not check build status.");
   }
+
+  show("Build Status: " + (data.status || "waiting"));
+
+  if(data.status === "success" && data.artifact_id){
+   show("APK build completed successfully!");
+
+   const downloadResponse = await fetch(
+    FUNCTION_URL + "?action=download&artifact_id=" +
+    encodeURIComponent(data.artifact_id)
+   );
+
+   const downloadData = await downloadResponse.json();
+
+   if(!downloadResponse.ok || !downloadData.ok ||
+      !downloadData.download_url){
+    throw new Error("APK download link is not available.");
+   }
+
+   const link = document.createElement("a");
+   link.href = downloadData.download_url;
+   link.target = "_blank";
+   link.rel = "noopener";
+   link.textContent = "Download APK Artifact";
+
+   $("download").replaceChildren(link);
+
+   $("buildBtn").disabled = false;
+   return;
+  }
+
+  if(data.status === "failed" || data.status === "cancelled"){
+   show("Build " + data.status + ". Check GitHub Actions logs.");
+   $("buildBtn").disabled = false;
+   return;
+  }
+
+  pollTimer = setTimeout(pollStatus,7000);
+
+ }catch(error){
+  show("Status check error: " + error.message);
+  $("buildBtn").disabled = false;
+ }
 }
+
+updateSource();
 </script>
 </body>
 </html>
