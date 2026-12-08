@@ -336,4 +336,3 @@ exports.handler = async (event) => {
     });
   }
 };
-
