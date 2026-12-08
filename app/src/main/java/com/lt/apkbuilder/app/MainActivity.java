@@ -3,13 +3,13 @@ package com.lt.apkbuilder.app;
 
 import android.app.Activity;
 import android.os.Bundle;
-import android.webkit.WebChromeClient;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
-import android.webkit.ValueCallback;
 import android.content.Intent;
 import android.net.Uri;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.ValueCallback;
 import android.content.ActivityNotFoundException;
 import android.webkit.WebResourceRequest;
 
@@ -19,6 +19,9 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> fileCallback;
 
     private static final int FILE_CHOOSER_REQUEST = 1001;
+
+    private static final String WEBSITE_URL =
+            "https://lt-apk-builder-8ihx.netlify.app/";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -33,6 +36,7 @@ public class MainActivity extends Activity {
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(true);
         settings.setAllowContentAccess(true);
+        settings.setJavaScriptCanOpenWindowsAutomatically(false);
 
         webView.setWebViewClient(new WebViewClient());
 
@@ -67,10 +71,7 @@ public class MainActivity extends Activity {
             }
         });
 
-        // Open the live Netlify website
-        webView.loadUrl(
-                "https://lt-apk-builder-8ihx.netlify.app/"
-        );
+        webView.loadUrl(WEBSITE_URL);
     }
 
     @Override
@@ -82,6 +83,7 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
 
         if (requestCode == FILE_CHOOSER_REQUEST) {
+
             if (fileCallback != null) {
 
                 Uri[] results = null;
@@ -99,6 +101,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+
         if (webView != null && webView.canGoBack()) {
             webView.goBack();
         } else {
@@ -108,6 +111,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+
         if (fileCallback != null) {
             fileCallback.onReceiveValue(null);
             fileCallback = null;
