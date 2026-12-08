@@ -8,7 +8,8 @@ const API = "https://api.github.com";
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "Content-Type",
-  "Access-Control-Allow-Methods": "POST, GET, OPTIONS"
+  "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
+  "Access-Control-Max-Age": "86400"
 };
 
 function response(statusCode, data) {
@@ -31,6 +32,16 @@ function ghHeaders(token) {
   };
 }
 
+function result(state, message, extra = {}) {
+  return {
+    ok: true,
+    state,
+    status: state,
+    message,
+    ...extra
+  };
+}
+
 exports.handler = async (event) => {
   if (event.httpMethod === "OPTIONS") {
     return {
@@ -41,6 +52,14 @@ exports.handler = async (event) => {
   }
 
   try {
+    if (!["GET", "POST"].includes(event.httpMethod)) {
+      return response(405, {
+        ok: false,
+        error: "POST or GET required.",
+        message: "POST or GET required."
+      });
+    }
+
     const token = process.env.GH_TOKEN;
 
     if (!token) {
@@ -49,6 +68,7 @@ exports.handler = async (event) => {
 
     const headers = ghHeaders(token);
 
+    // BUILD STATUS AND DOWNLOAD
     if (event.httpMethod === "GET") {
       const params = event.queryStringParameters || {};
 
@@ -57,6 +77,7 @@ exports.handler = async (event) => {
 
         if (!Number.isFinite(sinceTime)) {
           return response(400, {
+            ok: false,
             error: "Valid since timestamp required."
           });
         }
@@ -81,29 +102,26 @@ exports.handler = async (event) => {
           )[0];
 
         if (!run) {
-          return response(200, {
-            ok: true,
-            state: "waiting",
-            message: "Waiting for build..."
-          });
+          return response(200, result(
+            "waiting",
+            "Waiting for build..."
+          ));
         }
 
         if (run.status !== "completed") {
-          return response(200, {
-            ok: true,
-            state: run.status,
-            message: "APK is building...",
-            run_url: run.html_url
-          });
+          return response(200, result(
+            run.status,
+            "APK is building...",
+            { run_url: run.html_url }
+          ));
         }
 
         if (run.conclusion !== "success") {
-          return response(200, {
-            ok: false,
-            state: "failed",
-            message: "Build failed.",
-            run_url: run.html_url
-          });
+          return response(200, result(
+            "failed",
+            "Build failed. Open GitHub Actions to see the error.",
+            { run_url: run.html_url }
+          ));
         }
 
         const ar = await fetch(
@@ -122,23 +140,23 @@ exports.handler = async (event) => {
         );
 
         if (!artifact) {
-          return response(200, {
-            ok: false,
-            state: "failed",
-            message: "APK artifact not found.",
-            run_url: run.html_url
-          });
+          return response(200, result(
+            "failed",
+            "APK artifact not found.",
+            { run_url: run.html_url }
+          ));
         }
 
-        return response(200, {
-          ok: true,
-          state: "success",
-          message: "APK ready.",
-          run_id: run.id,
-          run_url: run.html_url,
-          artifact_id: artifact.id,
-          artifact_name: artifact.name
-        });
+        return response(200, result(
+          "success",
+          "APK ready.",
+          {
+            run_id: run.id,
+            run_url: run.html_url,
+            artifact_id: artifact.id,
+            artifact_name: artifact.name
+          }
+        ));
       }
 
       if (params.action === "download") {
@@ -146,6 +164,7 @@ exports.handler = async (event) => {
 
         if (!/^\d+$/.test(id)) {
           return response(400, {
+            ok: false,
             error: "Invalid artifact ID."
           });
         }
@@ -171,22 +190,19 @@ exports.handler = async (event) => {
       }
 
       return response(400, {
+        ok: false,
         error: "Invalid GET action."
       });
     }
 
-    if (event.httpMethod !== "POST") {
-      return response(405, {
-        error: "POST or GET required."
-      });
-    }
-
+    // WEBSITE UPLOAD AND BUILD
     const contentType =
       event.headers?.["content-type"] ||
       event.headers?.["Content-Type"];
 
-    if (!contentType) {
-      throw new Error("Content-Type missing.");
+    if (!contentType ||
+        !contentType.toLowerCase().includes("multipart/form-data")) {
+      throw new Error("Please send a multipart form.");
     }
 
     const rawBody = Buffer.from(
@@ -291,7 +307,9 @@ exports.handler = async (event) => {
 
     if (!upload.ok) {
       const detail = await upload.text();
-      throw new Error("GitHub upload failed: " + detail.slice(0, 300));
+      throw new Error(
+        "GitHub upload failed: " + detail.slice(0, 300)
+      );
     }
 
     const acceptedAt = new Date().toISOString();
@@ -318,7 +336,9 @@ exports.handler = async (event) => {
 
     if (!dispatch.ok) {
       const detail = await dispatch.text();
-      throw new Error("Workflow start failed: " + detail.slice(0, 300));
+      throw new Error(
+        "Workflow start failed: " + detail.slice(0, 300)
+      );
     }
 
     return response(200, {
@@ -332,7 +352,8 @@ exports.handler = async (event) => {
   } catch (error) {
     return response(500, {
       ok: false,
-      error: error.message || "Unexpected server error."
+      error: error.message || "Unexpected server error.",
+      message: error.message || "Unexpected server error."
     });
   }
 };
