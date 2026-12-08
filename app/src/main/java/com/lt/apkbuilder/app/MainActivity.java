@@ -8,17 +8,16 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.webkit.WebResourceRequest;
+import android.webkit.ValueCallback;
 import android.content.Intent;
 import android.net.Uri;
-import android.webkit.ValueCallback;
-import android.content.ActivityNotFoundException;
 import android.widget.Toast;
 
 public class MainActivity extends Activity {
 
     private WebView webView;
     private ValueCallback<Uri[]> fileUploadCallback;
-    private static final int FILE_CHOOSER_REQUEST = 1001;
+    private static final int FILE_REQUEST = 1001;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -34,7 +33,9 @@ public class MainActivity extends Activity {
         settings.setAllowFileAccess(true);
         settings.setAllowContentAccess(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
-        settings.setJavaScriptCanOpenWindowsAutomatically(true);
+        settings.setSupportZoom(true);
+        settings.setBuiltInZoomControls(true);
+        settings.setDisplayZoomControls(false);
 
         webView.setWebViewClient(new WebViewClient());
 
@@ -42,34 +43,36 @@ public class MainActivity extends Activity {
 
             @Override
             public boolean onShowFileChooser(
-                    WebView webView,
-                    ValueCallback<Uri[]> filePathCallback,
-                    FileChooserParams fileChooserParams) {
+                    WebView view,
+                    ValueCallback<Uri[]> callback,
+                    FileChooserParams params) {
 
                 if (fileUploadCallback != null) {
                     fileUploadCallback.onReceiveValue(null);
                 }
 
-                fileUploadCallback = filePathCallback;
+                fileUploadCallback = callback;
 
                 try {
-                    Intent intent = fileChooserParams.createIntent();
-                    startActivityForResult(intent, FILE_CHOOSER_REQUEST);
+                    Intent intent = params.createIntent();
+                    startActivityForResult(intent, FILE_REQUEST);
                     return true;
-                } catch (ActivityNotFoundException e) {
+                } catch (Exception e) {
                     fileUploadCallback = null;
                     Toast.makeText(
-                            MainActivity.this,
-                            "File picker not available",
-                            Toast.LENGTH_SHORT
+                        MainActivity.this,
+                        "Cannot open file picker",
+                        Toast.LENGTH_SHORT
                     ).show();
                     return false;
                 }
             }
         });
 
-        // IMPORTANT: Load uploaded website from www folder
-        webView.loadUrl("file:///android_asset/www/index.html");
+        // Load the uploaded website
+        webView.loadUrl(
+            "file:///android_asset/www/index.html"
+        );
     }
 
     @Override
@@ -80,17 +83,22 @@ public class MainActivity extends Activity {
 
         super.onActivityResult(requestCode, resultCode, data);
 
-        if (requestCode == FILE_CHOOSER_REQUEST) {
-
-            if (fileUploadCallback == null) return;
+        if (requestCode == FILE_REQUEST &&
+                fileUploadCallback != null) {
 
             Uri[] results = null;
 
             if (resultCode == RESULT_OK && data != null) {
-                Uri uri = data.getData();
+                if (data.getData() != null) {
+                    results = new Uri[]{data.getData()};
+                } else if (data.getClipData() != null) {
+                    int count = data.getClipData().getItemCount();
+                    results = new Uri[count];
 
-                if (uri != null) {
-                    results = new Uri[]{uri};
+                    for (int i = 0; i < count; i++) {
+                        results[i] = data.getClipData()
+                            .getItemAt(i).getUri();
+                    }
                 }
             }
 
@@ -101,7 +109,6 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-
         if (webView != null && webView.canGoBack()) {
             webView.goBack();
         } else {
@@ -111,7 +118,6 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-
         if (fileUploadCallback != null) {
             fileUploadCallback.onReceiveValue(null);
             fileUploadCallback = null;
