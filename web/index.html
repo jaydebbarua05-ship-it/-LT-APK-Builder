@@ -11,19 +11,13 @@
 :root{color-scheme:dark}
 *{box-sizing:border-box}
 body{
-  margin:0;
-  background:#0b1220;
-  color:#eef3ff;
-  font:15px Arial,sans-serif;
-  padding:18px
+  margin:0;background:#0b1220;color:#eef3ff;
+  font:15px Arial,sans-serif;padding:18px
 }
 .wrap{max-width:720px;margin:auto}
 .hero,.panel{
-  background:#121e31;
-  border:1px solid #263750;
-  border-radius:18px;
-  padding:20px;
-  margin-bottom:16px
+  background:#121e31;border:1px solid #263750;
+  border-radius:18px;padding:20px;margin-bottom:16px
 }
 .hero{
   text-align:center;
@@ -35,46 +29,27 @@ h1{margin:0 0 8px;font-size:27px}
 .field{margin:14px 0}
 label{display:block;margin-bottom:7px;font-weight:700}
 input,select{
-  width:100%;
-  padding:13px;
-  border:1px solid #3a4d68;
-  border-radius:10px;
-  background:#0b1525;
-  color:white;
-  font-size:15px
+  width:100%;padding:13px;border:1px solid #3a4d68;
+  border-radius:10px;background:#0b1525;color:white;font-size:15px
 }
 input[type=file]{padding:10px}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .btn{
-  width:100%;
-  padding:15px;
-  border:0;
-  border-radius:11px;
-  background:#2878f0;
-  color:white;
-  font-size:16px;
-  font-weight:700;
-  cursor:pointer
+  width:100%;padding:15px;border:0;border-radius:11px;
+  background:#2878f0;color:white;font-size:16px;
+  font-weight:700;cursor:pointer
 }
 .btn:disabled{opacity:.55;cursor:wait}
 .status{
-  padding:13px;
-  border-radius:10px;
-  background:#0b1525;
-  color:#c9d8ed;
-  white-space:pre-wrap;
-  line-height:1.5;
+  padding:13px;border-radius:10px;background:#0b1525;
+  color:#c9d8ed;white-space:pre-wrap;line-height:1.5;
   overflow-wrap:anywhere
 }
 .status a{color:#7cc4ff}
 .preview{
-  width:76px;
-  height:76px;
-  object-fit:cover;
-  border-radius:14px;
-  border:1px solid #40536d;
-  display:none;
-  margin-top:10px
+  width:76px;height:76px;object-fit:cover;
+  border-radius:14px;border:1px solid #40536d;
+  display:none;margin-top:10px
 }
 .small{font-size:12px;color:#9fb1ca;line-height:1.5}
 @media(max-width:560px){
@@ -108,7 +83,7 @@ input[type=file]{padding:10px}
 
   <div class="field">
     <label for="sitefile">Select website file</label>
-    <input id="sitefile" type="file" accept=".html,.htm">
+    <input id="sitefile" type="file">
   </div>
 
   <div class="small">
@@ -174,18 +149,16 @@ input[type=file]{padding:10px}
 <script>
 const $ = id => document.getElementById(id);
 
-// IMPORTANT: Use the full Netlify URL.
-// This works when the page is opened inside Android WebView too.
+// New Netlify Function URL
 const BUILD_API =
-  const BUILD_API =
   "https://lt-apk-builder-8ihx.netlify.app/.netlify/functions/build";
 
+// Clear selected file when website type changes
 $("type").addEventListener("change", () => {
   $("sitefile").value = "";
-  $("sitefile").accept =
-    $("type").value === "html" ? ".html,.htm" : ".zip";
 });
 
+// App icon preview
 $("iconfile").addEventListener("change", () => {
   const file = $("iconfile").files[0];
 
@@ -208,6 +181,7 @@ $("iconfile").addEventListener("change", () => {
   $("preview").style.display = "block";
 });
 
+// Build APK
 $("build").addEventListener("click", async () => {
 
   const file = $("sitefile").files[0];
@@ -268,7 +242,6 @@ $("build").addEventListener("click", async () => {
     });
 
     const responseText = await response.text();
-
     let data = {};
 
     try {
@@ -315,13 +288,11 @@ $("build").addEventListener("click", async () => {
     }
 
   } catch (error) {
-
     $("status").textContent =
       "Build Error: " + error.message +
       "\nPlease check your internet connection and Netlify Function logs.";
 
   } finally {
-
     button.disabled = false;
     button.textContent = "BUILD APK";
   }
