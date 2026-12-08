@@ -3,20 +3,19 @@ package com.lt.apkbuilder.app;
 
 import android.app.Activity;
 import android.os.Bundle;
-import android.webkit.WebChromeClient;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
-import android.webkit.WebResourceRequest;
-import android.webkit.ValueCallback;
 import android.content.Intent;
 import android.net.Uri;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.webkit.WebChromeClient;
+import android.webkit.WebSettings;
+import android.webkit.ValueCallback;
 import android.widget.Toast;
 
 public class MainActivity extends Activity {
 
     private WebView webView;
-    private ValueCallback<Uri[]> fileUploadCallback;
+    private ValueCallback<Uri[]> uploadCallback;
     private static final int FILE_REQUEST = 1001;
 
     @Override
@@ -27,41 +26,39 @@ public class MainActivity extends Activity {
         setContentView(webView);
 
         WebSettings settings = webView.getSettings();
-
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(true);
         settings.setAllowContentAccess(true);
-        settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setSupportZoom(true);
         settings.setBuiltInZoomControls(true);
         settings.setDisplayZoomControls(false);
+        settings.setMediaPlaybackRequiresUserGesture(false);
 
         webView.setWebViewClient(new WebViewClient());
 
         webView.setWebChromeClient(new WebChromeClient() {
-
             @Override
             public boolean onShowFileChooser(
                     WebView view,
                     ValueCallback<Uri[]> callback,
                     FileChooserParams params) {
 
-                if (fileUploadCallback != null) {
-                    fileUploadCallback.onReceiveValue(null);
+                if (uploadCallback != null) {
+                    uploadCallback.onReceiveValue(null);
                 }
 
-                fileUploadCallback = callback;
+                uploadCallback = callback;
 
                 try {
                     Intent intent = params.createIntent();
                     startActivityForResult(intent, FILE_REQUEST);
                     return true;
                 } catch (Exception e) {
-                    fileUploadCallback = null;
+                    uploadCallback = null;
                     Toast.makeText(
                         MainActivity.this,
-                        "Cannot open file picker",
+                        "Unable to open file picker",
                         Toast.LENGTH_SHORT
                     ).show();
                     return false;
@@ -69,10 +66,7 @@ public class MainActivity extends Activity {
             }
         });
 
-        // Load the uploaded website
-        webView.loadUrl(
-            "file:///android_asset/www/index.html"
-        );
+        webView.loadUrl("file:///android_asset/www/index.html");
     }
 
     @Override
@@ -83,9 +77,7 @@ public class MainActivity extends Activity {
 
         super.onActivityResult(requestCode, resultCode, data);
 
-        if (requestCode == FILE_REQUEST &&
-                fileUploadCallback != null) {
-
+        if (requestCode == FILE_REQUEST && uploadCallback != null) {
             Uri[] results = null;
 
             if (resultCode == RESULT_OK && data != null) {
@@ -102,8 +94,8 @@ public class MainActivity extends Activity {
                 }
             }
 
-            fileUploadCallback.onReceiveValue(results);
-            fileUploadCallback = null;
+            uploadCallback.onReceiveValue(results);
+            uploadCallback = null;
         }
     }
 
@@ -118,9 +110,9 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (fileUploadCallback != null) {
-            fileUploadCallback.onReceiveValue(null);
-            fileUploadCallback = null;
+        if (uploadCallback != null) {
+            uploadCallback.onReceiveValue(null);
+            uploadCallback = null;
         }
 
         if (webView != null) {
