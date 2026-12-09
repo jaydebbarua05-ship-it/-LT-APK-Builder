@@ -1,0 +1,78 @@
+<!DOCTYPE html><html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101525">
+<title>Image Viewer Pro</title>
+<link rel="manifest" href="manifest.json"><style>
+*{box-sizing:border-box}
+body{margin:0;background:#101525;color:white;font-family:Arial;text-align:center}
+header{padding:18px;background:#19243b;font-size:23px;font-weight:bold}
+.container{padding:15px}
+.upload{padding:18px;background:#263958;border-radius:12px;margin-bottom:15px}
+.viewer{height:55vh;min-height:280px;background:#080d18;border-radius:15px;display:flex;align-items:center;justify-content:center;overflow:auto}
+.viewer img{max-width:100%;max-height:100%;object-fit:contain}
+.buttons{display:flex;flex-wrap:wrap;justify-content:center;gap:9px;margin:18px 0}
+button{padding:12px 16px;border:0;border-radius:8px;background:#2678ee;color:white;font-size:14px}
+#download{background:#16a36a}
+#info{padding:10px;color:#aabbd6}
+</style></head>
+<body><header>🖼️ IMAGE VIEWER PRO</header><div class="container">
+<div class="upload">
+<h3>Select Images</h3>
+<input type="file" id="files" accept="image/*" multiple>
+</div><div class="viewer">
+<img id="preview" style="display:none">
+<span id="placeholder">Upload Image to View</span>
+</div><div id="info">No Image Selected</div><div class="buttons">
+<button onclick="previous()">⬅ Previous</button>
+<button onclick="zoomIn()">＋ Zoom</button>
+<button onclick="zoomOut()">－ Zoom</button>
+<button onclick="rotate()">↻ Rotate</button>
+<button onclick="next()">Next ➡</button>
+<button onclick="reset()">Reset</button>
+<button id="download" onclick="downloadImage()">⬇ Download</button>
+</div>
+</div><script>
+let images=[],index=0,zoom=1,angle=0;
+const preview=document.getElementById("preview");
+
+document.getElementById("files").addEventListener("change",e=>{
+images=Array.from(e.target.files).filter(f=>f.type.startsWith("image/"));
+index=0;
+showImage();
+});
+
+function showImage(){
+if(!images.length)return;
+let reader=new FileReader();
+reader.onload=e=>{
+preview.src=e.target.result;
+preview.style.display="block";
+document.getElementById("placeholder").style.display="none";
+zoom=1;angle=0;update();
+document.getElementById("info").innerText=
+images[index].name+" | "+(index+1)+" / "+images.length;
+};
+reader.readAsDataURL(images[index]);
+}
+function update(){preview.style.transform=`scale(${zoom}) rotate(${angle}deg)`}
+function zoomIn(){zoom=Math.min(zoom+.2,5);update()}
+function zoomOut(){zoom=Math.max(zoom-.2,.2);update()}
+function rotate(){angle+=90;update()}
+function reset(){zoom=1;angle=0;update()}
+function next(){if(images.length){index=(index+1)%images.length;showImage()}}
+function previous(){if(images.length){index=(index-1+images.length)%images.length;showImage()}}
+function downloadImage(){
+if(!images.length)return;
+let a=document.createElement("a");
+a.href=preview.src;a.download=images[index].name;a.click();
+}
+
+if("serviceWorker" in navigator){
+window.addEventListener("load",()=>{
+navigator.serviceWorker.register("./sw.js");
+});
+}
+</script></body>
+</html>
