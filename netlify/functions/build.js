@@ -7,6 +7,10 @@ const API = "https://api.github.com";
 
 const crypto = require("crypto");
 
+const MAX_REQUEST = 4 * 1024 * 1024;
+const MAX_IMAGES = 10;
+const MAX_IMAGE_TOTAL = 2 * 1024 * 1024;
+
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "Content-Type",
@@ -83,7 +87,7 @@ async function uploadToGitHub(path, bytes, headers, message) {
   if (!upload.ok) {
     const detail = await upload.text();
     throw new Error(
-      `GitHub upload failed (${upload.status}): ${detail.slice(0, 400)}`
+      `GitHub upload failed (${upload.status}): ${detail.slice(0, 300)}`
     );
   }
 }
@@ -113,7 +117,7 @@ exports.handler = async (event) => {
 
     const headers = ghHeaders(token);
 
-    // BUILD STATUS AND APK DOWNLOAD
+    // BUILD STATUS
     if (event.httpMethod === "GET") {
       const params = event.queryStringParameters || {};
 
@@ -128,7 +132,7 @@ exports.handler = async (event) => {
         }
 
         const r = await fetch(
-          `${API}/repos/${OWNER}/${REPO}/actions/workflows/${WORKFLOW}/runs?branch=${BRANCH}&event=workflow_dispatch&per_page=20`,
+          `${API}/repos/${OWNER}/${REPO}/actions/workflows/${WORKFLOW}/runs?branch=${BRANCH}&event=workflow_dispatch&per_page=30`,
           { headers }
         );
 
@@ -138,13 +142,15 @@ exports.handler = async (event) => {
 
         const data = await r.json();
 
-        const run = (data.workflow_runs || [])
-          .filter(x =>
-            Date.parse(x.created_at) >= sinceTime - 30000
+        const runs = (data.workflow_runs || [])
+          .filter(run =>
+            Date.parse(run.created_at) >= sinceTime - 5000
           )
           .sort((a, b) =>
-            Date.parse(b.created_at) - Date.parse(a.created_at)
-          )[0];
+            Date.parse(a.created_at) - Date.parse(b.created_at)
+          );
+
+        const run = runs[0];
 
         if (!run) {
           return response(200, {
@@ -184,7 +190,9 @@ exports.handler = async (event) => {
         const ad = await ar.json();
 
         const artifact = (ad.artifacts || []).find(
-          x => x.name.startsWith("LT-APK-") && !x.expired
+          item =>
+            item.name.startsWith("LT-APK-") &&
+            !item.expired
         );
 
         if (!artifact) {
@@ -206,6 +214,7 @@ exports.handler = async (event) => {
         });
       }
 
+      // ARTIFACT DOWNLOAD
       if (params.action === "download") {
         const id = String(params.artifact_id || "");
 
@@ -242,7 +251,7 @@ exports.handler = async (event) => {
       });
     }
 
-    // READ WEBSITE UPLOAD
+    // MULTIPART UPLOAD
     const contentType =
       event.headers?.["content-type"] ||
       event.headers?.["Content-Type"];
@@ -257,9 +266,8 @@ exports.handler = async (event) => {
       event.isBase64Encoded ? "base64" : "utf8"
     );
 
-    // Keep the complete request within a conservative server limit.
-    if (rawBody.length > 5 * 1024 * 1024) {
-      throw new Error("Total upload must not exceed 5 MB.");
+    if (rawBody.length > MAX_REQUEST) {
+      throw new Error("Total upload must not exceed 4 MB.");
     }
 
     const request = new Request("https://local.invalid", {
@@ -275,9 +283,7 @@ exports.handler = async (event) => {
     const packageName = String(form.get("package_name") || "").trim();
     const versionName = String(form.get("version_name") || "").trim();
 
-    const allowedTypes = ["html", "code", "zip", "url"];
-
-    if (!allowedTypes.includes(type)) {
+    if (!["html", "code", "zip", "url"].includes(type)) {
       throw new Error("Invalid website type.");
     }
 
@@ -293,15 +299,13 @@ exports.handler = async (event) => {
       throw new Error("Invalid version.");
     }
 
-    // A unique directory prevents uploads from overwriting
-    // another build's website files.
     const buildId = crypto.randomUUID().replace(/-/g, "");
     const basePath = `build-input/${buildId}`;
 
     let websiteBytes = null;
     let websiteUrl = "";
 
-    // SINGLE HTML FILE
+    // SINGLE HTML
     if (type === "html") {
       const file = form.get("website");
 
@@ -309,8 +313,8 @@ exports.handler = async (event) => {
         throw new Error("Website file missing.");
       }
 
-      if (file.size === 0 || file.size > 5 * 1024 * 1024) {
-        throw new Error("HTML file must be between 1 byte and 5 MB.");
+      if (!file.size || file.size > MAX_REQUEST) {
+        throw new Error("HTML file is too large.");
       }
 
       if (!/\.html?$/i.test(file.name || "")) {
@@ -331,7 +335,8 @@ exports.handler = async (event) => {
     if (type === "code") {
       const html = String(form.get("html_code") || "");
 
-      if (!html.trim() || Buffer.byteLength(html, "utf8") > 5 * 1024 * 1024) {
+      if (!html.trim() ||
+          Buffer.byteLength(html, "utf8") > MAX_REQUEST) {
         throw new Error("HTML code is empty or too large.");
       }
 
@@ -351,8 +356,8 @@ exports.handler = async (event) => {
         throw new Error("ZIP website file missing.");
       }
 
-      if (file.size === 0 || file.size > 5 * 1024 * 1024) {
-        throw new Error("ZIP file must be between 1 byte and 5 MB.");
+      if (!file.size || file.size > MAX_REQUEST) {
+        throw new Error("ZIP file is too large.");
       }
 
       if (!/\.zip$/i.test(file.name || "")) {
@@ -362,7 +367,7 @@ exports.handler = async (event) => {
       websiteBytes = Buffer.from(await file.arrayBuffer());
     }
 
-    // WEBSITE URL
+    // ONLINE WEBSITE URL
     if (type === "url") {
       websiteUrl = String(form.get("website_url") || "").trim();
 
@@ -374,12 +379,11 @@ exports.handler = async (event) => {
         throw new Error("Invalid website URL.");
       }
 
-      if (parsed.protocol !== "https:") {
-        throw new Error("Only HTTPS website URLs are allowed.");
-      }
-
-      if (parsed.username || parsed.password) {
-        throw new Error("URL credentials are not allowed.");
+      if (parsed.protocol !== "https:" ||
+          !parsed.hostname ||
+          parsed.username ||
+          parsed.password) {
+        throw new Error("A valid HTTPS URL is required.");
       }
 
       if (websiteUrl.length > 2000) {
@@ -387,7 +391,7 @@ exports.handler = async (event) => {
       }
     }
 
-    // UPLOAD WEBSITE FILE
+    // UPLOAD WEBSITE
     if (websiteBytes) {
       const path = type === "zip"
         ? `${basePath}/website.zip`
@@ -406,7 +410,7 @@ exports.handler = async (event) => {
       file => file && typeof file.arrayBuffer === "function"
     );
 
-    if (images.length > 10) {
+    if (images.length > MAX_IMAGES) {
       throw new Error("Maximum 10 images are allowed.");
     }
 
@@ -414,20 +418,22 @@ exports.handler = async (event) => {
     let imageTotal = 0;
 
     for (const image of images) {
-      if (!image.size || !image.type.startsWith("image/")) {
+      if (!image.size ||
+          !image.type ||
+          !image.type.startsWith("image/")) {
         throw new Error("Invalid image file.");
       }
 
       imageTotal += image.size;
 
-      if (imageTotal > 5 * 1024 * 1024) {
-        throw new Error("Total image size must not exceed 5 MB.");
+      if (imageTotal > MAX_IMAGE_TOTAL) {
+        throw new Error("Total image size must not exceed 2 MB.");
       }
 
       const fileName = cleanFileName(image.name);
 
       if (usedNames.has(fileName.toLowerCase())) {
-        throw new Error("Two images have the same filename.");
+        throw new Error("Duplicate image filename.");
       }
 
       usedNames.add(fileName.toLowerCase());
@@ -445,15 +451,6 @@ exports.handler = async (event) => {
     // START GITHUB ACTION
     const acceptedAt = new Date().toISOString();
 
-    const dispatchInputs = {
-      content_type: type === "code" ? "html" : type,
-      app_name: appName,
-      package_name: packageName,
-      version_name: versionName,
-      build_id: buildId,
-      website_url: websiteUrl
-    };
-
     const dispatch = await fetch(
       `${API}/repos/${OWNER}/${REPO}/actions/workflows/${WORKFLOW}/dispatches`,
       {
@@ -464,7 +461,14 @@ exports.handler = async (event) => {
         },
         body: JSON.stringify({
           ref: BRANCH,
-          inputs: dispatchInputs
+          inputs: {
+            content_type: type === "code" ? "html" : type,
+            app_name: appName,
+            package_name: packageName,
+            version_name: versionName,
+            build_id: buildId,
+            website_url: websiteUrl
+          }
         })
       }
     );
@@ -472,7 +476,7 @@ exports.handler = async (event) => {
     if (!dispatch.ok) {
       const detail = await dispatch.text();
       throw new Error(
-        `GitHub workflow start failed (${dispatch.status}): ${detail.slice(0, 400)}`
+        `GitHub workflow start failed (${dispatch.status}): ${detail.slice(0, 300)}`
       );
     }
 
