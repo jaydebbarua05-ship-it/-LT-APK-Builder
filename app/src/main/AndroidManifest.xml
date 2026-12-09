@@ -6,7 +6,7 @@
 
     <application
         android:allowBackup="true"
-        android:label="LT APK Builder PRO"
+        android:label="@string/app_name"
         android:supportsRtl="true"
         android:hardwareAccelerated="true"
         android:usesCleartextTraffic="false"
